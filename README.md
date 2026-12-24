@@ -266,8 +266,8 @@ deleted only once no live `Version` references it.
     all `sync=true` writes survive, across flushes and compactions);
   * **fsync failure** (the DB goes read-only instead of acking into the void).
 * **Crash matrix**: 200 SIGKILL / torn-tail / fsync-failure iterations under
-  load, with every acknowledged write verified after restart. It runs
-  nightly in CI.
+  load, checked after every restart against the log of acknowledged writes. It
+  runs nightly in CI, and the [history](results/nightly_history.json) is kept.
 * **Sanitizers**: ASan + UBSan and a separate ThreadSanitizer job in CI
   (gcc-14 and clang-18). Locally: GCC 14 `-Wall -Wextra -Wpedantic
   -Wshadow -Wold-style-cast …` with zero warnings, Clang 19 `-Werror`, and
@@ -312,7 +312,7 @@ src/table/       block builder/reader, SSTable builder/reader, two-level and
 src/util/        arena, CRC32C, Bloom, LRU cache, histograms, metrics, JSON logger,
                  POSIX / Win32 Env, FaultInjectionEnv
 src/server/      /metrics HTTP endpoint
-tools/           lsmkv-dump, lsmkv-stress, crash_matrix.py
+tools/           lsmkv-dump, lsmkv-stress, crash_matrix.py, nightly_history.py
 bench/           YCSB harness, micro-benchmarks, Bloom sweep, LevelDB adapter,
                  run_all.sh, report.py, profile.sh
 tests/           GoogleTest suite

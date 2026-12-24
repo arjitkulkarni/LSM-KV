@@ -213,6 +213,19 @@ DB with many SSTables and compactions in flight.
 _run `bench/run_all.sh`_
 <!-- END:crash -->
 
+The same matrix also runs every night in GitHub Actions on Linux (GCC 14).
+GitHub deletes the raw artifacts after 90 days, so
+[`tools/nightly_history.py`](tools/nightly_history.py) archives them and
+recomputes these totals from the per-iteration records; the per-night rows are
+in [`results/nightly_history.json`](results/nightly_history.json).
+
+<!-- BEGIN:nightly -->
+<!-- END:nightly -->
+
+"Acknowledged writes" counts every `Put` that returned OK. The matrix writes a
+small key set over and over, so after each restart it checks that every key
+holds a value at least as new as its last acknowledged write.
+
 SIGKILL tests *process-crash* durability: the killed process loses its
 user-space buffers but the OS page cache survives. *Power-loss* durability
 (writes acknowledged with `sync=true` surviving the loss of everything not

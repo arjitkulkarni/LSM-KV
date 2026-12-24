@@ -225,6 +225,10 @@ def build_summary(res: Path) -> dict:
     if cmp_rows:
         s["leveldb"] = cmp_rows
 
+    nightly = load(res / "nightly_history.json")
+    if nightly:
+        s["nightly"] = {k: v for k, v in nightly.items() if k != "runs"}
+
     s["headline"] = headline(s)
     return s
 
@@ -394,6 +398,23 @@ def md_crash(s):
     ])
 
 
+def md_nightly(s):
+    n = s.get("nightly")
+    if not n:
+        return "_not run_"
+    modes = ", ".join(f"{k}: {fmt_int(v)}" for k, v in n["iterations_by_mode"].items())
+    return "\n".join([
+        "| | |", "|---|---|",
+        f"| Nights | {n['nights']} ({n['first']} to {n['last']}), a new random seed each night |",
+        f"| Crash iterations | {fmt_int(n['iterations'])} ({modes}) |",
+        f"| Failed iterations | **{n['failures']}** |",
+        f"| Acknowledged writes | {fmt_int(n['acknowledged_writes'])} |",
+        f"| Lost / corrupt | **{n['lost']} / {n['corrupt']}** |",
+        f"| Runs that produced no result | {len(n['runs_without_result'])} |",
+        f"| Commits tested | {', '.join(f'`{c}`' for c in n['commits'])} |",
+    ])
+
+
 def md_leveldb(s):
     rows = s.get("leveldb", [])
     if not rows:
@@ -466,6 +487,11 @@ def md_headline(s):
         rows.append(f"| Crash matrix (SIGKILL / torn WAL tail / fsync failure) | "
                     f"**{h['crash_iterations']} iterations, {h['crash_failures']} failures**, "
                     f"{fmt_int(h['acked_writes_verified'])} acknowledged writes verified |")
+    n = s.get("nightly")
+    if n:
+        rows.append(f"| Same matrix, nightly in CI on Linux ({n['first']} to {n['last']}) | "
+                    f"**{fmt_int(n['iterations'])} crashes over {n['nights']} nights, {n['failures']} failures**, "
+                    f"{n['lost']} of {fmt_int(n['acknowledged_writes'])} acknowledged writes lost |")
     if "bloom10_fp_pct" in h:
         rows.append(f"| Bloom filter, 10 bits/key | {h['bloom10_fp_pct']}% false positives; "
                     f"**{h.get('bloom_reads_saved_pct')}% fewer** SSTable reads per negative lookup |")
@@ -507,7 +533,7 @@ def rewrite_benchmarks_md(s):
         "env": md_env(s), "micro": md_micro(s), "ycsb": md_ycsb(s), "bloom": md_bloom(s),
         "scaling-load": md_scaling(s, "load"), "scaling-A": md_scaling(s, "A"),
         "shards": md_shards(s), "openloop": md_openloop(s), "stall": md_stall(s),
-        "crash": md_crash(s), "leveldb": md_leveldb(s),
+        "crash": md_crash(s), "nightly": md_nightly(s), "leveldb": md_leveldb(s),
     }
     for name, body in sections.items():
         pat = re.compile(rf"(<!-- BEGIN:{re.escape(name)} -->)(.*?)(<!-- END:{re.escape(name)} -->)", re.S)
