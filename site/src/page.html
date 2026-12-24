@@ -514,7 +514,7 @@ footer.stage { padding-block: clamp(80px, 11vw, 140px) 40px; }
       <div class="panel">
         <div>
           <h3>One fix, found with the engine’s own metrics.</h3>
-          <p>Write throughput <em>fell</em> as threads were added. The commit-queue histograms showed why: a WAL append took ~3.5 µs, but writers waited ~41 µs to be woken. Queued writers now spin, then yield, then block, and the one change is reproducible with a flag.</p>
+          <p>Write throughput <em>fell</em> as threads were added. The commit-queue histograms showed why: in the first diagnosis a WAL append took ~3.5 µs, but writers waited ~41 µs to be woken. Queued writers now spin, then yield, then block, and the one change is reproducible with a flag.</p>
           <div class="kicker" id="fixKicker"></div>
         </div>
         <div class="chart-wrap">
@@ -574,7 +574,7 @@ footer.stage { padding-block: clamp(80px, 11vw, 140px) 40px; }
 
       <div class="panel">
         <div>
-          <h3>Against LevelDB 1.23, including the losses.</h3>
+          <h3>Against LevelDB 1.23, at 8 threads and at 1.</h3>
           <p>Same harness, same box, same settings: 4 MiB write buffer, 10-bit Bloom filters, 8 MiB block cache, no compression. LevelDB runs through the same <span class="mono">lsmkv::DB</span> interface via an adapter.</p>
           <div class="kicker" id="ldbKicker"></div>
         </div>
@@ -871,7 +871,7 @@ function renderHero() {
     stats.push({big: crash.failures === 0 ? "0" : crash.failures, cls: crash.failures === 0 ? "good" : "", label: "acknowledged writes lost across all of them", src: `${fmtInt(crash.acknowledged_writes_verified)} acks verified`});
   }
   if (h.fix_speedup_load_8t) stats.push({big: h.fix_speedup_load_8t.toFixed(1) + "<small>×</small>", label: "write throughput at 8 threads from one diagnosed fix", src: `${fmtInt(load8.baseline && load8.baseline["8"] && load8.baseline["8"].throughput)} → ${fmtInt(load8.adaptive && load8.adaptive["8"] && load8.adaptive["8"].throughput)} ops/s`});
-  if (h.ycsb_a_ops) stats.push({big: fmtCompact(h.ycsb_a_ops) + "<small>+</small>", label: "ops/s on YCSB-A (50% updates, Zipfian), 8 threads", src: "lsmkv-bench, median of 3"});
+  if (h.ycsb_a_ops) stats.push({big: fmtCompact(h.ycsb_a_ops) + "<small>+</small>", label: "ops/s on YCSB-A (50% updates, Zipfian), 8 threads", src: "lsmkv-bench, median of 5"});
   if (!stats.length) stats.push({big: "—", label: "Run bench/run_all.sh to fill in the numbers.", src: ""});
   $("proofline").innerHTML = stats.slice(0, 4).map(s => `<div class="stat ${s.cls || ""}"><div class="big num">${s.big}</div><div class="label">${esc(s.label)}</div><div class="src">${esc(s.src)}</div></div>`).join("");
   $("proofGrid").innerHTML = pane("sst", {label: "lsmkv-dump of an SSTable"}) + pane("wal", {label: "lsmkv-dump of a write-ahead log"}) + pane("metrics", {label: "Prometheus metrics scrape"});
@@ -886,7 +886,7 @@ const CARDS = [
   {id: "metrics", kind: "term", tags: ["Observability"], title: "A live /metrics scrape", sub: "Prometheus text format, from a running benchmark.", why: "Counters, gauges and HDR-style histograms, exported in the Prometheus text exposition format by a tiny built-in HTTP endpoint: ops by type, latency, cache hit ratio, compaction backlog, stalls by cause, fsync latency, group-commit size and bytes per level."},
   {id: "log", kind: "term", tags: ["Observability", "Recovery"], title: "Every decision, as JSON", sub: "Flushes, compactions, stalls and recovery choices.", why: "The engine writes one JSON object per event to <db>/LOG, so a post-mortem can be answered with jq instead of grep: which WAL tail was truncated, how many bytes each compaction rewrote, how long a stall lasted."},
   {id: "api", kind: "term", tags: ["Engine"], title: "The public contract", sub: "An abstract DB, written before the implementation.", why: "Callers program against DB and never see DBImpl, which is how the benchmark drives LSM-KV and LevelDB through one code path. Open hands back a unique_ptr and iterators come back as unique_ptr, so no call site writes new or delete. Status is [[nodiscard]]."},
-  {id: "handoff", kind: "term", tags: ["Concurrency", "Write path"], title: "The fix that tripled writes", sub: "Spin, then yield, then block, and one use-after-free avoided.", why: "Queued writers wait on an atomic state published with a release-store under the DB mutex. Reading `blocked` before the store matters: a spinning follower can see kDone, return and destroy its stack-allocated Writer before the leader touches it again."},
+  {id: "handoff", kind: "term", tags: ["Concurrency", "Write path"], title: "The commit-queue hand-off fix", sub: "Spin, then yield, then block, and one use-after-free avoided.", why: "Queued writers wait on an atomic state published with a release-store under the DB mutex. Reading `blocked` before the store matters: a spinning follower can see kDone, return and destroy its stack-allocated Writer before the leader touches it again."},
   {id: "recovery", kind: "term", tags: ["Recovery"], title: "Torn tail or corruption?", sub: "A valid record after damage means the damage is not a crash artifact.", why: "A crash can only tear the last record in the WAL stream. So if a checksum-valid record follows a bad one, the bad one is corruption, and skipping it would silently drop acknowledged writes. The default policy refuses to open instead."},
   {id: "skiplist", kind: "term", tags: ["Concurrency", "Engine"], title: "Lock-free readers", sub: "Link bottom-up; publish with release.", why: "The new node is fully built before it becomes reachable. Each level's link is published with a release-store, and readers follow links with acquire-loads, so a reader running alongside a writer always sees a consistent list without taking a lock."},
   {id: "locks", kind: "term", tags: ["Concurrency"], title: "The lock hierarchy", sub: "Three tiers, one direction.", why: "DB mutex, then the SuperVersion shared_mutex, then leaf locks that are never held while taking another. Deadlock is impossible by construction, which is easier to defend than a TSan run."},
@@ -1056,10 +1056,10 @@ function renderNumbers() {
 
   const cmp = R.leveldb || [];
   const cmax = Math.max(1, ...cmp.flatMap(r => [r.lsmkv, r.leveldb]));
-  $("ldbTable").innerHTML = cmp.length ? `<table class="data"><thead><tr><th>Workload</th><th class="r">LSM-KV</th><th class="r">LevelDB</th><th class="r">Ratio</th><th class="barcell"></th><th class="r">p99 (LSM-KV / LevelDB)</th></tr></thead><tbody>${cmp.map(r => { const ratio = r.lsmkv / r.leveldb; return `<tr><td><b>${esc(r.workload)}</b></td><td class="r">${fmtInt(r.lsmkv)}</td><td class="r">${fmtInt(r.leveldb)}</td><td class="r ${ratio >= 1 ? "win" : "lose"}">${ratio.toFixed(2)}×</td><td class="barcell"><div class="bar" style="width:${(r.lsmkv / cmax * 100).toFixed(1)}%;margin-bottom:4px"></div><div class="bar base" style="width:${(r.leveldb / cmax * 100).toFixed(1)}%"></div></td><td class="r">${fmtUs(r.lsmkv_p99)} / ${fmtUs(r.leveldb_p99)}</td></tr>`; }).join("")}</tbody></table><div class="legend"><span><i style="background:var(--chart-accent)"></i>LSM-KV</span><span><i style="background:var(--chart-base)"></i>LevelDB 1.23</span></div>` : `<p class="c-lab-muted">Not measured yet.</p>`;
+  $("ldbTable").innerHTML = cmp.length ? `<table class="data"><thead><tr><th>Workload</th><th class="r">Threads</th><th class="r">LSM-KV</th><th class="r">LevelDB</th><th class="r">Ratio</th><th class="barcell"></th><th class="r">p99 (LSM-KV / LevelDB)</th></tr></thead><tbody>${cmp.map(r => { const ratio = r.lsmkv / r.leveldb; return `<tr><td><b>${esc(r.workload)}</b></td><td class="r">${r.threads}</td><td class="r">${fmtInt(r.lsmkv)}</td><td class="r">${fmtInt(r.leveldb)}</td><td class="r ${ratio >= 1 ? "win" : "lose"}">${ratio.toFixed(2)}×</td><td class="barcell"><div class="bar" style="width:${(r.lsmkv / cmax * 100).toFixed(1)}%;margin-bottom:4px"></div><div class="bar base" style="width:${(r.leveldb / cmax * 100).toFixed(1)}%"></div></td><td class="r">${fmtUs(r.lsmkv_p99)} / ${fmtUs(r.leveldb_p99)}</td></tr>`; }).join("")}</tbody></table><div class="legend"><span><i style="background:var(--chart-accent)"></i>LSM-KV</span><span><i style="background:var(--chart-base)"></i>LevelDB 1.23</span></div>` : `<p class="c-lab-muted">Not measured yet.</p>`;
   if (cmp.length) {
     const wins = cmp.filter(r => r.lsmkv >= r.leveldb).length;
-    $("ldbKicker").innerHTML = `${wins} / ${cmp.length} <small>workloads where LSM-KV is faster; the rest are listed, not hidden</small>`;
+    $("ldbKicker").innerHTML = `${wins} / ${cmp.length} <small>configurations where LSM-KV is faster on this machine; all of them are listed</small>`;
   }
   $("machine").textContent = sys.cpu_model ? `Numbers from ${sys.cpu_model} · ${sys.hardware_threads} threads · ${sys.os} · ${sys.compiler} · generated ${R.generated_utc || ""}` : "Numbers appear after bench/run_all.sh";
 }
