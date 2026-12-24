@@ -196,7 +196,8 @@ int DumpSSTable(const std::string& fname, int max_entries) {
   std::printf("\nSUMMARY\n");
   std::printf("  entries          %llu  (%llu puts, %llu tombstones)\n",
               static_cast<unsigned long long>(entries),
-              static_cast<unsigned long long>(puts), static_cast<unsigned long long>(dels));
+              static_cast<unsigned long long>(puts),
+              static_cast<unsigned long long>(dels));
   if (entries > 0) {
     std::printf("  sequence range   [%llu, %llu]\n",
                 static_cast<unsigned long long>(min_seq),
@@ -206,9 +207,10 @@ int DumpSSTable(const std::string& fname, int max_entries) {
     std::printf("  values           %s (avg %.1f B)\n", HumanBytes(value_bytes).c_str(),
                 static_cast<double>(value_bytes) / entries);
     const uint64_t ikey_bytes = key_bytes + 8 * entries;
-    std::printf("  prefix compression saved %s of %s internal-key bytes (%.1f%%)\n",
-                HumanBytes(shared_bytes).c_str(), HumanBytes(ikey_bytes).c_str(),
-                100.0 * static_cast<double>(shared_bytes) / static_cast<double>(ikey_bytes));
+    std::printf(
+        "  prefix compression saved %s of %s internal-key bytes (%.1f%%)\n",
+        HumanBytes(shared_bytes).c_str(), HumanBytes(ikey_bytes).c_str(),
+        100.0 * static_cast<double>(shared_bytes) / static_cast<double>(ikey_bytes));
   }
 
   if (!sample.empty()) {
@@ -281,16 +283,17 @@ int DumpWal(const std::string& fname, int max_entries) {
     ops += count;
     if (static_cast<int>(records) <= max_entries) {
       std::printf("  %-10llu %-8zu %-12llu %-6u%s\n",
-                  static_cast<unsigned long long>(reader.LastRecordOffset()), record.size(),
-                  static_cast<unsigned long long>(seq), count,
+                  static_cast<unsigned long long>(reader.LastRecordOffset()),
+                  record.size(), static_cast<unsigned long long>(seq), count,
                   count > 1 ? "  (group commit / batch)" : "");
       BatchPrinter printer(3);
       (void)batch.Iterate(&printer);
     }
   }
-  std::printf("\nSUMMARY\n  records %llu, operations %llu, sequence [%llu, %llu]\n",
-              static_cast<unsigned long long>(records), static_cast<unsigned long long>(ops),
-              static_cast<unsigned long long>(first), static_cast<unsigned long long>(last));
+  std::printf(
+      "\nSUMMARY\n  records %llu, operations %llu, sequence [%llu, %llu]\n",
+      static_cast<unsigned long long>(records), static_cast<unsigned long long>(ops),
+      static_cast<unsigned long long>(first), static_cast<unsigned long long>(last));
   std::printf("  mean operations per record: %.2f\n",
               records ? static_cast<double>(ops) / records : 0.0);
   std::printf("  valid prefix ends at byte %llu of %llu%s\n",
@@ -358,7 +361,8 @@ int DumpDB(const std::string& dir) {
     for (const auto& [num, f] : files) bytes += f.file_size;
     total += bytes;
     if (files.empty()) continue;
-    std::printf("  L%d  %3zu files  %10s\n", level, files.size(), HumanBytes(bytes).c_str());
+    std::printf("  L%d  %3zu files  %10s\n", level, files.size(),
+                HumanBytes(bytes).c_str());
     int shown = 0;
     for (const auto& [num, f] : files) {
       if (shown++ >= 4) {

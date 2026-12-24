@@ -58,8 +58,8 @@ class TestWritableFile final : public WritableFile {
   uint64_t pos_;
 };
 
-Status FaultInjectionEnv::NewWritableFile(
-    const std::string& fname, std::unique_ptr<WritableFile>* result) {
+Status FaultInjectionEnv::NewWritableFile(const std::string& fname,
+                                          std::unique_ptr<WritableFile>* result) {
   std::unique_ptr<WritableFile> base;
   Status s = target()->NewWritableFile(fname, &base);
   if (!s.ok()) return s;
@@ -71,8 +71,8 @@ Status FaultInjectionEnv::NewWritableFile(
   return Status::OK();
 }
 
-Status FaultInjectionEnv::NewAppendableFile(
-    const std::string& fname, std::unique_ptr<WritableFile>* result) {
+Status FaultInjectionEnv::NewAppendableFile(const std::string& fname,
+                                            std::unique_ptr<WritableFile>* result) {
   uint64_t size = 0;
   if (target()->FileExists(fname)) {
     Status s = target()->GetFileSize(fname, &size);
@@ -89,8 +89,7 @@ Status FaultInjectionEnv::NewAppendableFile(
       files_[fname] = FileState{size, size};
     }
   }
-  *result =
-      std::make_unique<TestWritableFile>(this, fname, std::move(base), size);
+  *result = std::make_unique<TestWritableFile>(this, fname, std::move(base), size);
   return Status::OK();
 }
 

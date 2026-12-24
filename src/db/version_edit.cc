@@ -147,8 +147,7 @@ Status VersionEdit::DecodeFrom(const Slice& src) {
         break;
       case kNewFile:
         if (GetLevel(&input, &level) && GetVarint64(&input, &f.number) &&
-            GetVarint64(&input, &f.file_size) &&
-            GetInternalKey(&input, &f.smallest) &&
+            GetVarint64(&input, &f.file_size) && GetInternalKey(&input, &f.smallest) &&
             GetInternalKey(&input, &f.largest)) {
           new_files_.emplace_back(level, f);
         } else {
@@ -177,18 +176,15 @@ std::string VersionEdit::DebugString() const {
     r += "\n  LastSeq: " + std::to_string(last_sequence_);
   }
   for (const auto& [level, key] : compact_pointers_) {
-    r += "\n  CompactPointer: L" + std::to_string(level) + " " +
-         key.DebugString();
+    r += "\n  CompactPointer: L" + std::to_string(level) + " " + key.DebugString();
   }
   for (const auto& [level, number] : deleted_files_) {
-    r += "\n  RemoveFile: L" + std::to_string(level) + " #" +
-         std::to_string(number);
+    r += "\n  RemoveFile: L" + std::to_string(level) + " #" + std::to_string(number);
   }
   for (const auto& [level, f] : new_files_) {
-    r += "\n  AddFile: L" + std::to_string(level) + " #" +
-         std::to_string(f.number) + " " + std::to_string(f.file_size) +
-         " bytes [" + f.smallest.DebugString() + " .. " +
-         f.largest.DebugString() + "]";
+    r += "\n  AddFile: L" + std::to_string(level) + " #" + std::to_string(f.number) +
+         " " + std::to_string(f.file_size) + " bytes [" + f.smallest.DebugString() +
+         " .. " + f.largest.DebugString() + "]";
   }
   r += "\n}\n";
   return r;

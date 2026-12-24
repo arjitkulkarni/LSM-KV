@@ -2,8 +2,6 @@
 
 #include "test_util.h"
 
-#include <gtest/gtest.h>
-
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -11,6 +9,8 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+
+#include <gtest/gtest.h>
 
 #include "db/filename.h"
 
@@ -22,9 +22,9 @@ TempDir::TempDir(const std::string& tag) {
   static std::atomic<int> counter{0};
   const auto now = std::chrono::steady_clock::now().time_since_epoch().count();
   Random rnd(static_cast<uint64_t>(now));
-  const fs::path p = fs::temp_directory_path() /
-                     (tag + "-" + std::to_string(counter.fetch_add(1)) + "-" +
-                      std::to_string(rnd.Next() % 1000000000));
+  const fs::path p =
+      fs::temp_directory_path() / (tag + "-" + std::to_string(counter.fetch_add(1)) +
+                                   "-" + std::to_string(rnd.Next() % 1000000000));
   fs::create_directories(p);
   path_ = p.u8string();
   std::replace(path_.begin(), path_.end(), '\\', '/');
@@ -45,13 +45,11 @@ std::string RandomString(Random* rnd, size_t len) {
 
 std::string Key(uint64_t i) {
   char buf[32];
-  std::snprintf(buf, sizeof(buf), "key%010llu",
-                static_cast<unsigned long long>(i));
+  std::snprintf(buf, sizeof(buf), "key%010llu", static_cast<unsigned long long>(i));
   return buf;
 }
 
-std::vector<uint64_t> ListFiles(const std::string& dir,
-                                const std::string& suffix) {
+std::vector<uint64_t> ListFiles(const std::string& dir, const std::string& suffix) {
   std::vector<uint64_t> out;
   for (const auto& entry : fs::directory_iterator(fs::u8path(dir))) {
     const std::string name = entry.path().filename().u8string();
@@ -111,8 +109,7 @@ Status StringSource::Skip(uint64_t n) {
   return Status::OK();
 }
 
-Status StringSource::Read(uint64_t offset, size_t n, Slice* result,
-                          char* scratch) const {
+Status StringSource::Read(uint64_t offset, size_t n, Slice* result, char* scratch) const {
   if (offset > contents_.size()) {
     return Status::InvalidArgument("invalid read offset");
   }

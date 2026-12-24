@@ -23,8 +23,8 @@ std::string PrintContents(WriteBatch* b) {
     EXPECT_TRUE(ParseInternalKey(iter->key(), &ikey));
     switch (ikey.type) {
       case kTypeValue:
-        state += "Put(" + ikey.user_key.ToString() + ", " +
-                 iter->value().ToString() + ")";
+        state +=
+            "Put(" + ikey.user_key.ToString() + ", " + iter->value().ToString() + ")";
         count++;
         break;
       case kTypeDeletion:
@@ -71,8 +71,7 @@ TEST(WriteBatchTest, Corruption) {
   batch.Delete("box");
   WriteBatchInternal::SetSequence(&batch, 200);
   const Slice contents = WriteBatchInternal::Contents(&batch);
-  WriteBatchInternal::SetContents(&batch,
-                                  Slice(contents.data(), contents.size() - 1));
+  WriteBatchInternal::SetContents(&batch, Slice(contents.data(), contents.size() - 1));
   EXPECT_EQ("Put(foo, bar)@200ParseError()", PrintContents(&batch));
 }
 

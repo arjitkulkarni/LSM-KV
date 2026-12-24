@@ -2,14 +2,15 @@
 //
 // Block-level format: prefix compression, restart points, binary search.
 
-#include <gtest/gtest.h>
+#include "table/format.h"
 
 #include <map>
+
+#include <gtest/gtest.h>
 
 #include "lsmkv/comparator.h"
 #include "table/block.h"
 #include "table/block_builder.h"
-#include "table/format.h"
 #include "test_util.h"
 #include "util/random.h"
 
@@ -97,8 +98,7 @@ TEST_P(BlockTest, RoundTripAndSeekMatchesStdMap) {
   }
 }
 
-INSTANTIATE_TEST_SUITE_P(RestartIntervals, BlockTest,
-                         ::testing::Values(1, 2, 16, 1024));
+INSTANTIATE_TEST_SUITE_P(RestartIntervals, BlockTest, ::testing::Values(1, 2, 16, 1024));
 
 TEST(BlockTest, PrefixCompressionShrinksSortedKeys) {
   BlockBuilder with(BytewiseComparator(), 16);

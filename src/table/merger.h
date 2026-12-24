@@ -19,8 +19,7 @@ class Comparator;
 //
 // Takes ownership of the children.
 std::unique_ptr<Iterator> NewMergingIterator(
-    const Comparator* comparator,
-    std::vector<std::unique_ptr<Iterator>> children);
+    const Comparator* comparator, std::vector<std::unique_ptr<Iterator>> children);
 
 }  // namespace lsmkv
 

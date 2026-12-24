@@ -26,12 +26,24 @@ uint64_t Hash64(const char* data, size_t n, uint64_t seed) {
   }
 
   switch (n & 7) {
-    case 7: h ^= static_cast<uint64_t>(p[6]) << 48; [[fallthrough]];
-    case 6: h ^= static_cast<uint64_t>(p[5]) << 40; [[fallthrough]];
-    case 5: h ^= static_cast<uint64_t>(p[4]) << 32; [[fallthrough]];
-    case 4: h ^= static_cast<uint64_t>(p[3]) << 24; [[fallthrough]];
-    case 3: h ^= static_cast<uint64_t>(p[2]) << 16; [[fallthrough]];
-    case 2: h ^= static_cast<uint64_t>(p[1]) << 8; [[fallthrough]];
+    case 7:
+      h ^= static_cast<uint64_t>(p[6]) << 48;
+      [[fallthrough]];
+    case 6:
+      h ^= static_cast<uint64_t>(p[5]) << 40;
+      [[fallthrough]];
+    case 5:
+      h ^= static_cast<uint64_t>(p[4]) << 32;
+      [[fallthrough]];
+    case 4:
+      h ^= static_cast<uint64_t>(p[3]) << 24;
+      [[fallthrough]];
+    case 3:
+      h ^= static_cast<uint64_t>(p[2]) << 16;
+      [[fallthrough]];
+    case 2:
+      h ^= static_cast<uint64_t>(p[1]) << 8;
+      [[fallthrough]];
     case 1:
       h ^= static_cast<uint64_t>(p[0]);
       h *= m;

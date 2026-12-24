@@ -60,10 +60,8 @@ inline void EncodeFixed64(char* dst, uint64_t value) {
 
 inline uint32_t DecodeFixed32(const char* ptr) {
   const auto* const buf = reinterpret_cast<const uint8_t*>(ptr);
-  return static_cast<uint32_t>(buf[0]) |
-         (static_cast<uint32_t>(buf[1]) << 8) |
-         (static_cast<uint32_t>(buf[2]) << 16) |
-         (static_cast<uint32_t>(buf[3]) << 24);
+  return static_cast<uint32_t>(buf[0]) | (static_cast<uint32_t>(buf[1]) << 8) |
+         (static_cast<uint32_t>(buf[2]) << 16) | (static_cast<uint32_t>(buf[3]) << 24);
 }
 
 inline uint64_t DecodeFixed64(const char* ptr) {
@@ -76,8 +74,7 @@ inline uint64_t DecodeFixed64(const char* ptr) {
 }
 
 // Fast path for the overwhelmingly common one-byte varint.
-inline const char* GetVarint32PtrFast(const char* p, const char* limit,
-                                      uint32_t* value) {
+inline const char* GetVarint32PtrFast(const char* p, const char* limit, uint32_t* value) {
   if (p < limit) {
     const uint32_t result = *reinterpret_cast<const uint8_t*>(p);
     if ((result & 128) == 0) {

@@ -31,14 +31,11 @@ uint64_t TotalFileSize(const std::vector<FileRef>& files) {
 // second level of a TwoLevelIterator can open the table.
 class LevelFileNumIterator final : public Iterator {
  public:
-  LevelFileNumIterator(const InternalKeyComparator& icmp,
-                       std::vector<FileRef> files)
+  LevelFileNumIterator(const InternalKeyComparator& icmp, std::vector<FileRef> files)
       : icmp_(icmp), flist_(std::move(files)), index_(flist_.size()) {}
 
   bool Valid() const override { return index_ < flist_.size(); }
-  void Seek(const Slice& target) override {
-    index_ = FindFile(icmp_, flist_, target);
-  }
+  void Seek(const Slice& target) override { index_ = FindFile(icmp_, flist_, target); }
   void SeekToFirst() override { index_ = 0; }
   void Next() override {
     assert(Valid());
@@ -63,8 +60,7 @@ class LevelFileNumIterator final : public Iterator {
   mutable char value_buf_[16];
 };
 
-BlockFunction FileOpener(std::shared_ptr<TableCache> cache,
-                         const ReadOptions& options) {
+BlockFunction FileOpener(std::shared_ptr<TableCache> cache, const ReadOptions& options) {
   return [cache = std::move(cache),
           options](const Slice& file_value) -> std::unique_ptr<Iterator> {
     if (file_value.size() != 16) {
@@ -91,8 +87,8 @@ class ManifestReporter final : public log::Reader::Reporter {
 
 }  // namespace
 
-size_t FindFile(const InternalKeyComparator& icmp,
-                const std::vector<FileRef>& files, const Slice& key) {
+size_t FindFile(const InternalKeyComparator& icmp, const std::vector<FileRef>& files,
+                const Slice& key) {
   size_t left = 0;
   size_t right = files.size();
   while (left < right) {
@@ -110,12 +106,10 @@ size_t FindFile(const InternalKeyComparator& icmp,
 
 // ---- Version ------------------------------------------------------------------
 
-uint64_t Version::NumLevelBytes(int level) const {
-  return TotalFileSize(files_[level]);
-}
+uint64_t Version::NumLevelBytes(int level) const { return TotalFileSize(files_[level]); }
 
-Status Version::Get(const ReadOptions& options, const LookupKey& k,
-                    std::string* value, int* files_probed) const {
+Status Version::Get(const ReadOptions& options, const LookupKey& k, std::string* value,
+                    int* files_probed) const {
   const Slice ikey = k.internal_key();
   const Slice user_key = k.user_key();
   const Comparator* ucmp = icmp_.user_comparator();
@@ -139,8 +133,7 @@ Status Version::Get(const ReadOptions& options, const LookupKey& k,
   auto search = [&](const FileMetaData* f) -> bool {
     if (files_probed != nullptr) (*files_probed)++;
     state = State::kNotFound;
-    Status s =
-        table_cache_->Get(options, f->number, f->file_size, ikey, handle);
+    Status s = table_cache_->Get(options, f->number, f->file_size, ikey, handle);
     if (!s.ok()) {
       status = s;
       return true;
@@ -200,11 +193,10 @@ Status Version::Get(const ReadOptions& options, const LookupKey& k,
   return Status::NotFound(Slice());
 }
 
-std::unique_ptr<Iterator> Version::NewConcatenatingIterator(
-    const ReadOptions& options, int level) const {
-  return NewTwoLevelIterator(
-      std::make_unique<LevelFileNumIterator>(icmp_, files_[level]),
-      FileOpener(table_cache_, options));
+std::unique_ptr<Iterator> Version::NewConcatenatingIterator(const ReadOptions& options,
+                                                            int level) const {
+  return NewTwoLevelIterator(std::make_unique<LevelFileNumIterator>(icmp_, files_[level]),
+                             FileOpener(table_cache_, options));
 }
 
 void Version::AddIterators(const ReadOptions& options,
@@ -229,12 +221,10 @@ void Version::GetOverlappingInputs(int level, const InternalKey* begin,
   inputs->clear();
   const Comparator* ucmp = icmp_.user_comparator();
   for (const auto& f : files_[level]) {
-    if (end != nullptr &&
-        ucmp->Compare(f->smallest.user_key(), end->user_key()) > 0) {
+    if (end != nullptr && ucmp->Compare(f->smallest.user_key(), end->user_key()) > 0) {
       continue;  // file lies entirely after the range
     }
-    if (begin != nullptr &&
-        ucmp->Compare(f->largest.user_key(), begin->user_key()) < 0) {
+    if (begin != nullptr && ucmp->Compare(f->largest.user_key(), begin->user_key()) < 0) {
       continue;  // file lies entirely before the range
     }
     inputs->push_back(f);
@@ -246,9 +236,8 @@ std::string Version::DebugString() const {
   for (int level = 0; level < config::kNumLevels; level++) {
     r += "--- level " + std::to_string(level) + " ---\n";
     for (const auto& f : files_[level]) {
-      r += " " + std::to_string(f->number) + ":" +
-           std::to_string(f->file_size) + "[" + f->smallest.DebugString() +
-           " .. " + f->largest.DebugString() + "]\n";
+      r += " " + std::to_string(f->number) + ":" + std::to_string(f->file_size) + "[" +
+           f->smallest.DebugString() + " .. " + f->largest.DebugString() + "]\n";
     }
   }
   return r;
@@ -282,8 +271,7 @@ class VersionSet::Builder {
       std::vector<FileRef> merged;
       if (base_ != nullptr) {
         for (const auto& f : base_->files_[level]) {
-          if (st.deleted.count(f->number) == 0 &&
-              st.added.count(f->number) == 0) {
+          if (st.deleted.count(f->number) == 0 && st.added.count(f->number) == 0) {
             merged.push_back(f);
           }
         }
@@ -292,23 +280,20 @@ class VersionSet::Builder {
         if (st.deleted.count(number) == 0) merged.push_back(f);
       }
       if (level == 0) {
-        std::sort(merged.begin(), merged.end(),
-                  [](const FileRef& a, const FileRef& b) {
-                    return a->number < b->number;
-                  });
+        std::sort(merged.begin(), merged.end(), [](const FileRef& a, const FileRef& b) {
+          return a->number < b->number;
+        });
       } else {
-        std::sort(merged.begin(), merged.end(),
-                  [&icmp](const FileRef& a, const FileRef& b) {
-                    const int r = icmp.Compare(a->smallest.Encode(),
-                                               b->smallest.Encode());
-                    return r != 0 ? r < 0 : a->number < b->number;
-                  });
+        std::sort(
+            merged.begin(), merged.end(), [&icmp](const FileRef& a, const FileRef& b) {
+              const int r = icmp.Compare(a->smallest.Encode(), b->smallest.Encode());
+              return r != 0 ? r < 0 : a->number < b->number;
+            });
         // Invariant of leveled compaction: files in L1+ are disjoint.
         for (size_t i = 1; i < merged.size(); i++) {
           if (icmp.Compare(merged[i - 1]->largest.Encode(),
                            merged[i]->smallest.Encode()) >= 0) {
-            std::fprintf(stderr, "lsmkv: overlapping ranges in level %d\n",
-                         level);
+            std::fprintf(stderr, "lsmkv: overlapping ranges in level %d\n", level);
             assert(false);
           }
         }
@@ -404,8 +389,7 @@ Status VersionSet::WriteSnapshot(log::Writer* log) {
   return log->AddRecord(record);
 }
 
-Status VersionSet::LogAndApply(VersionEdit* edit,
-                               std::unique_lock<std::mutex>* lock) {
+Status VersionSet::LogAndApply(VersionEdit* edit, std::unique_lock<std::mutex>* lock) {
   if (edit->has_log_number_) {
     assert(edit->log_number_ >= log_number_);
     assert(edit->log_number_ < next_file_number_);
@@ -481,8 +465,7 @@ Status VersionSet::Recover() {
   s = env_->NewSequentialFile(dscname, &file);
   if (!s.ok()) {
     if (s.IsNotFound()) {
-      return Status::Corruption("CURRENT points to a non-existent file",
-                                s.ToString());
+      return Status::Corruption("CURRENT points to a non-existent file", s.ToString());
     }
     return s;
   }
@@ -589,8 +572,8 @@ uint64_t VersionSet::EstimatedPendingCompactionBytes() const {
   return pending;
 }
 
-void VersionSet::GetRange(const std::vector<FileRef>& inputs,
-                          InternalKey* smallest, InternalKey* largest) const {
+void VersionSet::GetRange(const std::vector<FileRef>& inputs, InternalKey* smallest,
+                          InternalKey* largest) const {
   assert(!inputs.empty());
   smallest->Clear();
   largest->Clear();
@@ -611,8 +594,8 @@ void VersionSet::GetRange(const std::vector<FileRef>& inputs,
 }
 
 void VersionSet::GetRange2(const std::vector<FileRef>& inputs1,
-                           const std::vector<FileRef>& inputs2,
-                           InternalKey* smallest, InternalKey* largest) const {
+                           const std::vector<FileRef>& inputs2, InternalKey* smallest,
+                           InternalKey* largest) const {
   std::vector<FileRef> all = inputs1;
   all.insert(all.end(), inputs2.begin(), inputs2.end());
   GetRange(all, smallest, largest);
@@ -662,16 +645,14 @@ void VersionSet::SetupOtherInputs(Compaction* c) {
   InternalKey largest;
   GetRange(c->inputs_[0], &smallest, &largest);
 
-  current_->GetOverlappingInputs(level + 1, &smallest, &largest,
-                                 &c->inputs_[1]);
+  current_->GetOverlappingInputs(level + 1, &smallest, &largest, &c->inputs_[1]);
 
   InternalKey all_start;
   InternalKey all_limit;
   GetRange2(c->inputs_[0], c->inputs_[1], &all_start, &all_limit);
 
   if (level + 2 < config::kNumLevels) {
-    current_->GetOverlappingInputs(level + 2, &all_start, &all_limit,
-                                   &c->grandparents_);
+    current_->GetOverlappingInputs(level + 2, &all_start, &all_limit, &c->grandparents_);
   }
 
   // Next compaction at this level starts after this one's range. Updated
@@ -690,9 +671,8 @@ std::unique_ptr<Iterator> VersionSet::MakeInputIterator(Compaction* c) {
     if (c->inputs_[which].empty()) continue;
     if (c->level() + which == 0) {
       std::vector<FileRef> files = c->inputs_[which];
-      std::sort(files.begin(), files.end(), [](const FileRef& a, const FileRef& b) {
-        return a->number > b->number;
-      });
+      std::sort(files.begin(), files.end(),
+                [](const FileRef& a, const FileRef& b) { return a->number > b->number; });
       for (const auto& f : files) {
         list.push_back(table_cache_->NewIterator(options, f->number, f->file_size));
       }
@@ -756,8 +736,8 @@ bool Compaction::IsBaseLevelForKey(const Slice& user_key) {
 bool Compaction::ShouldStopBefore(const Slice& internal_key) {
   const InternalKeyComparator& icmp = input_version_->icmp_;
   while (grandparent_index_ < grandparents_.size() &&
-         icmp.Compare(internal_key,
-                      grandparents_[grandparent_index_]->largest.Encode()) > 0) {
+         icmp.Compare(internal_key, grandparents_[grandparent_index_]->largest.Encode()) >
+             0) {
     if (seen_key_) {
       overlapped_bytes_ += grandparents_[grandparent_index_]->file_size;
     }

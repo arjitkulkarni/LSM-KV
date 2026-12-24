@@ -34,13 +34,13 @@ constexpr size_t kWritableFileBufferSize = 64 * 1024;
 
 std::string LastErrorMessage(DWORD err) {
   char* buf = nullptr;
-  const DWORD n = ::FormatMessageA(
-      FORMAT_MESSAGE_ALLOCATE_BUFFER | FORMAT_MESSAGE_FROM_SYSTEM |
-          FORMAT_MESSAGE_IGNORE_INSERTS,
-      nullptr, err, MAKELANGID(LANG_NEUTRAL, SUBLANG_DEFAULT),
-      reinterpret_cast<LPSTR>(&buf), 0, nullptr);
-  std::string msg = (n > 0 && buf != nullptr) ? std::string(buf, n)
-                                              : "error " + std::to_string(err);
+  const DWORD n =
+      ::FormatMessageA(FORMAT_MESSAGE_ALLOCATE_BUFFER | FORMAT_MESSAGE_FROM_SYSTEM |
+                           FORMAT_MESSAGE_IGNORE_INSERTS,
+                       nullptr, err, MAKELANGID(LANG_NEUTRAL, SUBLANG_DEFAULT),
+                       reinterpret_cast<LPSTR>(&buf), 0, nullptr);
+  std::string msg =
+      (n > 0 && buf != nullptr) ? std::string(buf, n) : "error " + std::to_string(err);
   if (buf != nullptr) ::LocalFree(buf);
   while (!msg.empty() && (msg.back() == '\n' || msg.back() == '\r')) {
     msg.pop_back();
@@ -57,8 +57,7 @@ bool RetryTransientSharingErrors(Fn fn) {
   for (int attempt = 0;; attempt++) {
     if (fn()) return true;
     const DWORD err = ::GetLastError();
-    if ((err != ERROR_ACCESS_DENIED && err != ERROR_SHARING_VIOLATION) ||
-        attempt >= 30) {
+    if ((err != ERROR_ACCESS_DENIED && err != ERROR_SHARING_VIOLATION) || attempt >= 30) {
       ::SetLastError(err);
       return false;
     }
@@ -129,8 +128,7 @@ class WindowsRandomAccessFile final : public RandomAccessFile {
   WindowsRandomAccessFile(std::string filename, HANDLE h)
       : handle_(h), filename_(std::move(filename)) {}
 
-  Status Read(uint64_t offset, size_t n, Slice* result,
-              char* scratch) const override {
+  Status Read(uint64_t offset, size_t n, Slice* result, char* scratch) const override {
     size_t done = 0;
     while (done < n) {
       OVERLAPPED overlapped{};
@@ -139,8 +137,7 @@ class WindowsRandomAccessFile final : public RandomAccessFile {
       overlapped.Offset = static_cast<DWORD>(pos);
       DWORD bytes_read = 0;
       const auto to_read = static_cast<DWORD>(std::min<size_t>(n - done, MAXDWORD));
-      if (!::ReadFile(handle_.get(), scratch + done, to_read, &bytes_read,
-                      &overlapped)) {
+      if (!::ReadFile(handle_.get(), scratch + done, to_read, &bytes_read, &overlapped)) {
         const DWORD err = ::GetLastError();
         if (err == ERROR_HANDLE_EOF) break;
         *result = Slice(scratch, done);
@@ -233,8 +230,7 @@ class WindowsWritableFile final : public WritableFile {
 
 class WindowsFileLock final : public FileLock {
  public:
-  WindowsFileLock(HANDLE h, std::string fname)
-      : handle_(h), fname_(std::move(fname)) {}
+  WindowsFileLock(HANDLE h, std::string fname) : handle_(h), fname_(std::move(fname)) {}
   ~WindowsFileLock() override {
     OVERLAPPED ov{};
     ::UnlockFileEx(handle_.get(), 0, MAXDWORD, MAXDWORD, &ov);
@@ -251,21 +247,19 @@ class WindowsEnv final : public Env {
  public:
   Status NewSequentialFile(const std::string& fname,
                            std::unique_ptr<SequentialFile>* result) override {
-    HANDLE h = ::CreateFileA(fname.c_str(), GENERIC_READ, kShareAll, nullptr,
-                             OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL |
-                             FILE_FLAG_SEQUENTIAL_SCAN, nullptr);
+    HANDLE h =
+        ::CreateFileA(fname.c_str(), GENERIC_READ, kShareAll, nullptr, OPEN_EXISTING,
+                      FILE_ATTRIBUTE_NORMAL | FILE_FLAG_SEQUENTIAL_SCAN, nullptr);
     if (h == INVALID_HANDLE_VALUE) return WindowsError(fname, ::GetLastError());
     *result = std::make_unique<WindowsSequentialFile>(fname, h);
     return Status::OK();
   }
 
-  Status NewRandomAccessFile(
-      const std::string& fname,
-      std::unique_ptr<RandomAccessFile>* result) override {
-    HANDLE h = ::CreateFileA(fname.c_str(), GENERIC_READ, kShareAll, nullptr,
-                             OPEN_EXISTING,
-                             FILE_ATTRIBUTE_NORMAL | FILE_FLAG_RANDOM_ACCESS,
-                             nullptr);
+  Status NewRandomAccessFile(const std::string& fname,
+                             std::unique_ptr<RandomAccessFile>* result) override {
+    HANDLE h =
+        ::CreateFileA(fname.c_str(), GENERIC_READ, kShareAll, nullptr, OPEN_EXISTING,
+                      FILE_ATTRIBUTE_NORMAL | FILE_FLAG_RANDOM_ACCESS, nullptr);
     if (h == INVALID_HANDLE_VALUE) return WindowsError(fname, ::GetLastError());
     *result = std::make_unique<WindowsRandomAccessFile>(fname, h);
     return Status::OK();
@@ -273,9 +267,9 @@ class WindowsEnv final : public Env {
 
   Status NewWritableFile(const std::string& fname,
                          std::unique_ptr<WritableFile>* result) override {
-    HANDLE h = ::CreateFileA(fname.c_str(), GENERIC_WRITE,
-                             FILE_SHARE_READ | FILE_SHARE_DELETE, nullptr,
-                             CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    HANDLE h =
+        ::CreateFileA(fname.c_str(), GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_DELETE,
+                      nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
     if (h == INVALID_HANDLE_VALUE) return WindowsError(fname, ::GetLastError());
     *result = std::make_unique<WindowsWritableFile>(fname, h);
     return Status::OK();
@@ -284,18 +278,15 @@ class WindowsEnv final : public Env {
   Status NewAppendableFile(const std::string& fname,
                            std::unique_ptr<WritableFile>* result) override {
     HANDLE h = ::CreateFileA(fname.c_str(), FILE_APPEND_DATA,
-                             FILE_SHARE_READ | FILE_SHARE_DELETE, nullptr,
-                             OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+                             FILE_SHARE_READ | FILE_SHARE_DELETE, nullptr, OPEN_ALWAYS,
+                             FILE_ATTRIBUTE_NORMAL, nullptr);
     if (h == INVALID_HANDLE_VALUE) return WindowsError(fname, ::GetLastError());
     *result = std::make_unique<WindowsWritableFile>(fname, h);
     return Status::OK();
   }
 
-  bool FileExists(const std::string& f) override {
-    return env_common::FileExists(f);
-  }
-  Status GetChildren(const std::string& d,
-                     std::vector<std::string>* r) override {
+  bool FileExists(const std::string& f) override { return env_common::FileExists(f); }
+  Status GetChildren(const std::string& d, std::vector<std::string>* r) override {
     return env_common::GetChildren(d, r);
   }
   Status RemoveFile(const std::string& f) override {
@@ -304,12 +295,8 @@ class WindowsEnv final : public Env {
     }
     return Status::OK();
   }
-  Status CreateDir(const std::string& d) override {
-    return env_common::CreateDir(d);
-  }
-  Status RemoveDir(const std::string& d) override {
-    return env_common::RemoveDir(d);
-  }
+  Status CreateDir(const std::string& d) override { return env_common::CreateDir(d); }
+  Status RemoveDir(const std::string& d) override { return env_common::RemoveDir(d); }
   Status GetFileSize(const std::string& f, uint64_t* s) override {
     return env_common::GetFileSize(f, s);
   }
@@ -317,8 +304,7 @@ class WindowsEnv final : public Env {
     return env_common::TruncateFile(f, size);
   }
 
-  Status RenameFile(const std::string& src,
-                    const std::string& target) override {
+  Status RenameFile(const std::string& src, const std::string& target) override {
     const bool ok = RetryTransientSharingErrors([&] {
       return ::MoveFileExA(src.c_str(), target.c_str(),
                            MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0;
@@ -331,22 +317,21 @@ class WindowsEnv final : public Env {
   // the rename itself durable before MoveFileEx returns.
   Status SyncDir(const std::string&) override { return Status::OK(); }
 
-  Status LockFile(const std::string& fname,
-                  std::unique_ptr<FileLock>* lock) override {
+  Status LockFile(const std::string& fname, std::unique_ptr<FileLock>* lock) override {
     if (!env_common::LockTable::Instance().Insert(fname)) {
       return Status::IOError("lock " + fname, "already held by this process");
     }
     HANDLE h = ::CreateFileA(fname.c_str(), GENERIC_READ | GENERIC_WRITE,
-                             FILE_SHARE_READ | FILE_SHARE_DELETE, nullptr,
-                             OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+                             FILE_SHARE_READ | FILE_SHARE_DELETE, nullptr, OPEN_ALWAYS,
+                             FILE_ATTRIBUTE_NORMAL, nullptr);
     if (h == INVALID_HANDLE_VALUE) {
       const DWORD err = ::GetLastError();
       env_common::LockTable::Instance().Remove(fname);
       return WindowsError("lock " + fname + " (held by another process?)", err);
     }
     OVERLAPPED ov{};
-    if (!::LockFileEx(h, LOCKFILE_EXCLUSIVE_LOCK | LOCKFILE_FAIL_IMMEDIATELY,
-                      0, MAXDWORD, MAXDWORD, &ov)) {
+    if (!::LockFileEx(h, LOCKFILE_EXCLUSIVE_LOCK | LOCKFILE_FAIL_IMMEDIATELY, 0, MAXDWORD,
+                      MAXDWORD, &ov)) {
       const DWORD err = ::GetLastError();
       ::CloseHandle(h);
       env_common::LockTable::Instance().Remove(fname);
@@ -358,9 +343,7 @@ class WindowsEnv final : public Env {
 
   uint64_t NowMicros() override { return env_common::NowNanos() / 1000; }
   uint64_t NowNanos() override { return env_common::NowNanos(); }
-  void SleepForMicroseconds(int m) override {
-    env_common::SleepForMicroseconds(m);
-  }
+  void SleepForMicroseconds(int m) override { env_common::SleepForMicroseconds(m); }
 };
 
 }  // namespace

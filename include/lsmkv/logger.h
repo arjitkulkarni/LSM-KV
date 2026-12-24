@@ -67,8 +67,7 @@ class Logger {
   virtual ~Logger();
 
   // Emits {"ts":...,"level":...,"event":...,<fields>} as one line.
-  virtual void Log(LogLevel level, const Slice& event,
-                   const LogFields& fields) = 0;
+  virtual void Log(LogLevel level, const Slice& event, const LogFields& fields) = 0;
 };
 
 // Appends JSON lines to `fname` (created/truncated).

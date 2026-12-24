@@ -25,8 +25,7 @@ void BlockBuilder::Reset() {
 }
 
 size_t BlockBuilder::CurrentSizeEstimate() const {
-  return buffer_.size() + restarts_.size() * sizeof(uint32_t) +
-         sizeof(uint32_t);
+  return buffer_.size() + restarts_.size() * sizeof(uint32_t) + sizeof(uint32_t);
 }
 
 Slice BlockBuilder::Finish() {

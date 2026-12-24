@@ -18,8 +18,8 @@ using BlockFunction = std::function<std::unique_ptr<Iterator>(const Slice&)>;
 // "blocks", opening each block lazily with `block_function`. Used twice:
 //   * within an SSTable: index block -> data blocks
 //   * within a level:    sorted file list -> SSTables
-std::unique_ptr<Iterator> NewTwoLevelIterator(
-    std::unique_ptr<Iterator> index_iter, BlockFunction block_function);
+std::unique_ptr<Iterator> NewTwoLevelIterator(std::unique_ptr<Iterator> index_iter,
+                                              BlockFunction block_function);
 
 }  // namespace lsmkv
 

@@ -2,12 +2,12 @@
 
 #include "memtable/skiplist.h"
 
-#include <gtest/gtest.h>
-
 #include <atomic>
 #include <set>
 #include <thread>
 #include <vector>
+
+#include <gtest/gtest.h>
 
 #include "util/arena.h"
 #include "util/random.h"

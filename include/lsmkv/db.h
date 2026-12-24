@@ -40,8 +40,7 @@ class DB {
   // Does not flush the memtable: the WAL already holds its contents.
   virtual ~DB();
 
-  virtual Status Put(const WriteOptions& options, const Slice& key,
-                     const Slice& value);
+  virtual Status Put(const WriteOptions& options, const Slice& key, const Slice& value);
   virtual Status Delete(const WriteOptions& options, const Slice& key);
   // Applies `updates` atomically with respect to crashes: after recovery
   // either every record in the batch is present or none is.

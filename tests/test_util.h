@@ -67,8 +67,7 @@ class StringSource final : public SequentialFile, public RandomAccessFile {
 
   Status Read(size_t n, Slice* result, char* scratch) override;
   Status Skip(uint64_t n) override;
-  Status Read(uint64_t offset, size_t n, Slice* result,
-              char* scratch) const override;
+  Status Read(uint64_t offset, size_t n, Slice* result, char* scratch) const override;
   std::string& contents() { return contents_; }
 
  private:

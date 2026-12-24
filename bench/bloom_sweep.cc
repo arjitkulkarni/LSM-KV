@@ -67,15 +67,18 @@ int main(int argc, char** argv) {
   for (int i = 1; i < argc; i++) {
     if (std::strncmp(argv[i], "--out=", 6) == 0) out = argv[i] + 6;
     if (std::strncmp(argv[i], "--db=", 5) == 0) dir = argv[i] + 5;
-    if (std::strncmp(argv[i], "--records=", 10) == 0) records = std::strtoull(argv[i] + 10, nullptr, 10);
-    if (std::strncmp(argv[i], "--lookups=", 10) == 0) lookups = std::strtoull(argv[i] + 10, nullptr, 10);
+    if (std::strncmp(argv[i], "--records=", 10) == 0)
+      records = std::strtoull(argv[i] + 10, nullptr, 10);
+    if (std::strncmp(argv[i], "--lookups=", 10) == 0)
+      lookups = std::strtoull(argv[i] + 10, nullptr, 10);
   }
   KeepSystemAwake();
   const SystemInfo sys = CollectSystemInfo(argc, argv);
-  std::printf("bloom-sweep  %s | %s\n  %llu records (even keys present, odd keys absent), "
-              "%llu lookups each, block cache disabled\n\n",
-              sys.cpu_model.c_str(), sys.os.c_str(), static_cast<unsigned long long>(records),
-              static_cast<unsigned long long>(lookups));
+  std::printf(
+      "bloom-sweep  %s | %s\n  %llu records (even keys present, odd keys absent), "
+      "%llu lookups each, block cache disabled\n\n",
+      sys.cpu_model.c_str(), sys.os.c_str(), static_cast<unsigned long long>(records),
+      static_cast<unsigned long long>(lookups));
 
   std::vector<Row> rows;
   for (int bits : {0, 4, 6, 8, 10, 14}) {
@@ -125,7 +128,8 @@ int main(int argc, char** argv) {
     // Insert in a random order so L0 files overlap the whole key range.
     std::vector<uint64_t> order(records);
     for (uint64_t i = 0; i < records; i++) order[i] = i;
-    for (uint64_t i = records - 1; i > 0; i--) std::swap(order[i], order[rnd.Uniform(i + 1)]);
+    for (uint64_t i = records - 1; i > 0; i--)
+      std::swap(order[i], order[rnd.Uniform(i + 1)]);
     for (uint64_t i : order) (void)db->Put(WriteOptions(), Key(i * 2), value);
     (void)db->Flush();
     (void)db->WaitForCompactions();
@@ -151,15 +155,16 @@ int main(int argc, char** argv) {
     const double reads2 = ReadCounter(registry.get(), "lsmkv_sst_block_reads_total");
     row.reads_per_negative = (reads1 - reads0) / static_cast<double>(lookups);
     row.reads_per_positive = (reads2 - reads1) / static_cast<double>(lookups);
-    row.negative_lookup_us =
-        std::chrono::duration<double, std::micro>(t1 - t0).count() / static_cast<double>(lookups);
+    row.negative_lookup_us = std::chrono::duration<double, std::micro>(t1 - t0).count() /
+                             static_cast<double>(lookups);
     db.reset();
     (void)DestroyDB(db_dir, Options());
     rows.push_back(row);
   }
 
-  std::printf("%-9s %-3s %-12s %-12s %-14s %-14s %-12s %s\n", "bits/key", "k", "FP measured",
-              "FP theory", "reads/neg get", "reads/pos get", "neg get us", "tables probed");
+  std::printf("%-9s %-3s %-12s %-12s %-14s %-14s %-12s %s\n", "bits/key", "k",
+              "FP measured", "FP theory", "reads/neg get", "reads/pos get", "neg get us",
+              "tables probed");
   for (const Row& r : rows) {
     std::printf("%-9d %-3d %-12.4f %-12.4f %-14.3f %-14.3f %-12.2f %d\n", r.bits, r.k,
                 r.fp_measured, r.fp_theory, r.reads_per_negative, r.reads_per_positive,
@@ -173,14 +178,15 @@ int main(int argc, char** argv) {
     for (size_t i = 0; i < rows.size(); i++) {
       const Row& r = rows[i];
       char buf[512];
-      std::snprintf(buf, sizeof(buf),
-                    "%s{\"bits_per_key\":%d,\"k\":%d,\"fp_measured\":%.6f,\"fp_theory\":%.6f,"
-                    "\"filter_bytes_per_key\":%.3f,\"reads_per_negative_get\":%.4f,"
-                    "\"reads_per_positive_get\":%.4f,\"negative_get_us\":%.3f,"
-                    "\"tables_probed\":%d}",
-                    i ? "," : "", r.bits, r.k, r.fp_measured, r.fp_theory,
-                    r.filter_bytes_per_key, r.reads_per_negative, r.reads_per_positive,
-                    r.negative_lookup_us, r.tables_probed);
+      std::snprintf(
+          buf, sizeof(buf),
+          "%s{\"bits_per_key\":%d,\"k\":%d,\"fp_measured\":%.6f,\"fp_theory\":%.6f,"
+          "\"filter_bytes_per_key\":%.3f,\"reads_per_negative_get\":%.4f,"
+          "\"reads_per_positive_get\":%.4f,\"negative_get_us\":%.3f,"
+          "\"tables_probed\":%d}",
+          i ? "," : "", r.bits, r.k, r.fp_measured, r.fp_theory, r.filter_bytes_per_key,
+          r.reads_per_negative, r.reads_per_positive, r.negative_lookup_us,
+          r.tables_probed);
       o << buf;
     }
     o << "]}";

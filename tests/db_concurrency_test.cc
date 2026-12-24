@@ -4,11 +4,11 @@
 // compactions run underneath. This is the test ThreadSanitizer must keep
 // clean (see .github/workflows/ci.yml).
 
-#include <gtest/gtest.h>
-
 #include <atomic>
 #include <thread>
 #include <vector>
+
+#include <gtest/gtest.h>
 
 #include "lsmkv/db.h"
 #include "lsmkv/metrics.h"
@@ -28,8 +28,7 @@ std::string MakeValue(int thread, uint64_t key, uint64_t counter) {
   return v;
 }
 
-bool ParseValue(const std::string& v, int* thread, uint64_t* key,
-                uint64_t* counter) {
+bool ParseValue(const std::string& v, int* thread, uint64_t* key, uint64_t* counter) {
   unsigned long long k = 0;
   unsigned long long c = 0;
   if (std::sscanf(v.c_str(), "%d.%llu.%llu|", thread, &k, &c) != 3) return false;
@@ -83,8 +82,8 @@ TEST_P(DBConcurrencyTest, WritersReadersAndScannersAgree) {
         const int w = static_cast<int>(rnd.Uniform(kWriters));
         const uint64_t k = rnd.Uniform(kKeysPerWriter);
         std::string v;
-        Status s = db->Get(ReadOptions(),
-                           test::Key(static_cast<uint64_t>(w) * 1000000 + k), &v);
+        Status s =
+            db->Get(ReadOptions(), test::Key(static_cast<uint64_t>(w) * 1000000 + k), &v);
         if (s.ok()) {
           int tw;
           uint64_t tk;
@@ -125,9 +124,9 @@ TEST_P(DBConcurrencyTest, WritersReadersAndScannersAgree) {
       const uint64_t c = last[static_cast<size_t>(w)][k];
       if (c == 0) continue;
       std::string v;
-      ASSERT_TRUE(db->Get(ReadOptions(),
-                          test::Key(static_cast<uint64_t>(w) * 1000000 + k), &v)
-                      .ok());
+      ASSERT_TRUE(
+          db->Get(ReadOptions(), test::Key(static_cast<uint64_t>(w) * 1000000 + k), &v)
+              .ok());
       EXPECT_EQ(MakeValue(w, k, c), v);
     }
   }
@@ -150,7 +149,8 @@ TEST(GroupCommitTest, ConcurrentSyncWritersShareFsyncs) {
       WriteOptions sync;
       sync.sync = true;
       for (int i = 0; i < kPerThread; i++) {
-        ASSERT_TRUE(db->Put(sync, test::Key(static_cast<uint64_t>(t) * 100000 + i), "v").ok());
+        ASSERT_TRUE(
+            db->Put(sync, test::Key(static_cast<uint64_t>(t) * 100000 + i), "v").ok());
       }
     });
   }

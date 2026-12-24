@@ -51,13 +51,9 @@ class MemTable : public std::enable_shared_from_this<MemTable> {
     const size_t total = ApproximateMemoryUsage();
     return total > empty_usage_ ? total - empty_usage_ : 0;
   }
-  uint64_t NumEntries() const {
-    return num_entries_.load(std::memory_order_relaxed);
-  }
+  uint64_t NumEntries() const { return num_entries_.load(std::memory_order_relaxed); }
   // Payload bytes (key + value) inserted, for bytes-per-key accounting.
-  uint64_t RawDataBytes() const {
-    return raw_bytes_.load(std::memory_order_relaxed);
-  }
+  uint64_t RawDataBytes() const { return raw_bytes_.load(std::memory_order_relaxed); }
   int num_shards() const { return static_cast<int>(shards_.size()); }
 
   // Returns an iterator over internal keys in sorted order.
@@ -65,8 +61,7 @@ class MemTable : public std::enable_shared_from_this<MemTable> {
 
   // Adds an entry mapping key -> value at sequence number `seq` (value is
   // ignored for deletions). Thread-safe: locks only the owning shard.
-  void Add(SequenceNumber seq, ValueType type, const Slice& key,
-           const Slice& value);
+  void Add(SequenceNumber seq, ValueType type, const Slice& key, const Slice& value);
 
   // If the memtable holds a value for key, stores it in *value and returns
   // true. If it holds a deletion for key, stores NotFound in *s and returns
@@ -86,8 +81,7 @@ class MemTable : public std::enable_shared_from_this<MemTable> {
   // One cache line (at least) per shard so two shards' mutexes never share
   // a line (false sharing would re-introduce the contention we removed).
   struct alignas(64) Shard {
-    explicit Shard(const KeyComparator& cmp, uint64_t seed)
-        : table(cmp, &arena, seed) {}
+    explicit Shard(const KeyComparator& cmp, uint64_t seed) : table(cmp, &arena, seed) {}
     std::mutex mu;  // serializes writers of this shard only
     Arena arena;
     Table table;

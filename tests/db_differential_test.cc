@@ -5,9 +5,9 @@
 // every read path (memtable, immutable memtable, L0, deeper levels) and the
 // recovery path are compared against the oracle.
 
-#include <gtest/gtest.h>
-
 #include <map>
+
+#include <gtest/gtest.h>
 
 #include "lsmkv/db.h"
 #include "test_util.h"

@@ -2,10 +2,10 @@
 
 #include "lsmkv/cache.h"
 
-#include <gtest/gtest.h>
-
 #include <thread>
 #include <vector>
+
+#include <gtest/gtest.h>
 
 #include "util/coding.h"
 

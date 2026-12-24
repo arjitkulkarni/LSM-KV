@@ -29,8 +29,7 @@ namespace lsmkv {
 
 DB::~DB() = default;
 
-Status DB::Put(const WriteOptions& options, const Slice& key,
-               const Slice& value) {
+Status DB::Put(const WriteOptions& options, const Slice& key, const Slice& value) {
   WriteBatch batch;
   batch.Put(key, value);
   return Write(options, &batch);
@@ -149,12 +148,9 @@ Options SanitizeOptions(const std::string& dbname, const Options& src) {
     // Keep the previous run's log around for post-mortems.
     (void)result.env->CreateDir(dbname);
     if (result.env->FileExists(InfoLogFileName(dbname))) {
-      (void)result.env->RenameFile(InfoLogFileName(dbname),
-                                   OldInfoLogFileName(dbname));
+      (void)result.env->RenameFile(InfoLogFileName(dbname), OldInfoLogFileName(dbname));
     }
-    if (!NewJsonFileLogger(result.env, InfoLogFileName(dbname),
-                           &result.info_log)
-             .ok()) {
+    if (!NewJsonFileLogger(result.env, InfoLogFileName(dbname), &result.info_log).ok()) {
       result.info_log = NewNullLogger();
     }
   }
@@ -165,9 +161,8 @@ Options SanitizeOptions(const std::string& dbname, const Options& src) {
 
 DBImpl::DBImpl(const Options& raw_options, const std::string& dbname)
     : env_(raw_options.env != nullptr ? raw_options.env : Env::Default()),
-      internal_comparator_(raw_options.comparator != nullptr
-                               ? raw_options.comparator
-                               : BytewiseComparator()),
+      internal_comparator_(raw_options.comparator != nullptr ? raw_options.comparator
+                                                             : BytewiseComparator()),
       options_(SanitizeOptions(dbname, raw_options)),
       dbname_(dbname),
       logger_(options_.info_log),
@@ -210,45 +205,45 @@ void DBImpl::SetupMetrics() {
   m_.deletes = r.GetCounter("lsmkv_ops_total", ops_help, {{"op", "delete"}});
   m_.gets = r.GetCounter("lsmkv_ops_total", ops_help, {{"op", "get"}});
   m_.iterators = r.GetCounter("lsmkv_ops_total", ops_help, {{"op", "scan"}});
-  m_.get_misses = r.GetCounter("lsmkv_get_misses_total",
-                               "Point lookups that found nothing");
-  m_.write_latency = r.GetHistogram("lsmkv_op_latency_seconds",
-                                    "Operation latency", {{"op", "write"}});
-  m_.get_latency = r.GetHistogram("lsmkv_op_latency_seconds",
-                                  "Operation latency", {{"op", "get"}});
+  m_.get_misses =
+      r.GetCounter("lsmkv_get_misses_total", "Point lookups that found nothing");
+  m_.write_latency =
+      r.GetHistogram("lsmkv_op_latency_seconds", "Operation latency", {{"op", "write"}});
+  m_.get_latency =
+      r.GetHistogram("lsmkv_op_latency_seconds", "Operation latency", {{"op", "get"}});
   m_.write_groups = r.GetCounter("lsmkv_wal_group_commits_total",
                                  "WAL records written (one per commit group)");
-  m_.write_group_writers = r.GetCounter(
-      "lsmkv_wal_group_commit_writers_total",
-      "Writers committed; / group commits = mean group size");
+  m_.write_group_writers =
+      r.GetCounter("lsmkv_wal_group_commit_writers_total",
+                   "Writers committed; / group commits = mean group size");
   m_.write_queue_wait = r.GetHistogram(
       "lsmkv_write_queue_wait_seconds",
       "Time a writer waits in the commit queue before its group is committed");
   m_.wal_append = r.GetHistogram("lsmkv_wal_append_seconds",
                                  "Leader's WAL append for one group (excl. fsync)");
   const char* fsync_help = "fsync latency by file type";
-  m_.fsync_wal_seal = r.GetHistogram("lsmkv_fsync_seconds", fsync_help, {{"file", "wal_seal"}});
+  m_.fsync_wal_seal =
+      r.GetHistogram("lsmkv_fsync_seconds", fsync_help, {{"file", "wal_seal"}});
   m_.fsync_sst = r.GetHistogram("lsmkv_fsync_seconds", fsync_help, {{"file", "sst"}});
-  m_.fsync_manifest = r.GetHistogram("lsmkv_fsync_seconds", fsync_help, {{"file", "manifest"}});
+  m_.fsync_manifest =
+      r.GetHistogram("lsmkv_fsync_seconds", fsync_help, {{"file", "manifest"}});
   m_.memtable_switch = r.GetHistogram(
       "lsmkv_memtable_switch_seconds",
       "Memtable+WAL switch, during which every writer waits (incl. WAL seal fsync)");
   m_.wal_bytes = r.GetCounter("lsmkv_wal_bytes_written_total",
                               "Bytes appended to the write-ahead log");
   m_.wal_syncs = r.GetCounter("lsmkv_wal_syncs_total", "WAL fsync calls");
-  m_.wal_sync_latency =
-      r.GetHistogram("lsmkv_wal_fsync_seconds", "WAL fsync latency");
+  m_.wal_sync_latency = r.GetHistogram("lsmkv_wal_fsync_seconds", "WAL fsync latency");
   m_.user_bytes = r.GetCounter("lsmkv_user_bytes_written_total",
                                "Key+value bytes submitted by clients");
   m_.flushes = r.GetCounter("lsmkv_flushes_total", "Memtable flushes");
   m_.flush_bytes = r.GetCounter("lsmkv_flush_bytes_written_total",
                                 "Bytes written by memtable flushes (L0)");
-  m_.flush_latency =
-      r.GetHistogram("lsmkv_flush_seconds", "Memtable flush duration");
-  m_.compactions = r.GetCounter("lsmkv_compactions_total",
-                                "Compactions that rewrote data");
-  m_.trivial_moves = r.GetCounter("lsmkv_trivial_moves_total",
-                                  "Compactions done by moving a file down");
+  m_.flush_latency = r.GetHistogram("lsmkv_flush_seconds", "Memtable flush duration");
+  m_.compactions =
+      r.GetCounter("lsmkv_compactions_total", "Compactions that rewrote data");
+  m_.trivial_moves =
+      r.GetCounter("lsmkv_trivial_moves_total", "Compactions done by moving a file down");
   m_.compaction_latency =
       r.GetHistogram("lsmkv_compaction_seconds", "Compaction duration");
   for (int level = 0; level < config::kNumLevels; level++) {
@@ -261,44 +256,42 @@ void DBImpl::SetupMetrics() {
                      "Bytes written by compaction, by output level", l);
   }
   const char* stall_help = "Write stalls by cause";
-  m_.stalls_memtable = r.GetCounter("lsmkv_write_stalls_total", stall_help,
-                                    {{"reason", "memtable_full"}});
-  m_.stalls_l0_stop = r.GetCounter("lsmkv_write_stalls_total", stall_help,
-                                   {{"reason", "l0_stop"}});
-  m_.stalls_l0_slowdown = r.GetCounter("lsmkv_write_stalls_total", stall_help,
-                                       {{"reason", "l0_slowdown"}});
+  m_.stalls_memtable =
+      r.GetCounter("lsmkv_write_stalls_total", stall_help, {{"reason", "memtable_full"}});
+  m_.stalls_l0_stop =
+      r.GetCounter("lsmkv_write_stalls_total", stall_help, {{"reason", "l0_stop"}});
+  m_.stalls_l0_slowdown =
+      r.GetCounter("lsmkv_write_stalls_total", stall_help, {{"reason", "l0_slowdown"}});
   m_.stall_micros = r.GetCounter("lsmkv_write_stall_micros_total",
                                  "Microseconds writers spent stalled");
   m_.bg_errors = r.GetCounter("lsmkv_background_errors_total",
                               "Fatal background errors (DB became read-only)");
-  m_.recovery_wal_bytes = r.GetGauge("lsmkv_recovery_wal_bytes",
-                                     "WAL bytes replayed by the last Open()");
-  m_.recovery_records = r.GetGauge("lsmkv_recovery_records",
-                                   "WAL records replayed by the last Open()");
-  m_.recovery_micros = r.GetGauge("lsmkv_recovery_seconds",
-                                  "Wall-clock duration of the last Open()");
+  m_.recovery_wal_bytes =
+      r.GetGauge("lsmkv_recovery_wal_bytes", "WAL bytes replayed by the last Open()");
+  m_.recovery_records =
+      r.GetGauge("lsmkv_recovery_records", "WAL records replayed by the last Open()");
+  m_.recovery_micros =
+      r.GetGauge("lsmkv_recovery_seconds", "Wall-clock duration of the last Open()");
 
   TableReadCounters& tc = table_options_.counters;
-  tc.bloom_checks = r.GetCounter("lsmkv_bloom_checks_total",
-                                 "SSTable Bloom filter probes");
-  tc.bloom_negatives =
-      r.GetCounter("lsmkv_bloom_useful_total",
-                   "Bloom probes that ruled a table out (no block read)");
+  tc.bloom_checks =
+      r.GetCounter("lsmkv_bloom_checks_total", "SSTable Bloom filter probes");
+  tc.bloom_negatives = r.GetCounter(
+      "lsmkv_bloom_useful_total", "Bloom probes that ruled a table out (no block read)");
   tc.cache_hits = r.GetCounter("lsmkv_block_cache_hits_total",
                                "Data blocks served from the block cache");
-  tc.cache_misses = r.GetCounter("lsmkv_block_cache_misses_total",
-                                 "Data block cache misses");
-  tc.block_reads = r.GetCounter("lsmkv_sst_block_reads_total",
-                                "Data blocks read from SSTable files");
-  tc.block_read_bytes = r.GetCounter("lsmkv_sst_read_bytes_total",
-                                     "Bytes read from SSTable data blocks");
+  tc.cache_misses =
+      r.GetCounter("lsmkv_block_cache_misses_total", "Data block cache misses");
+  tc.block_reads =
+      r.GetCounter("lsmkv_sst_block_reads_total", "Data blocks read from SSTable files");
+  tc.block_read_bytes =
+      r.GetCounter("lsmkv_sst_read_bytes_total", "Bytes read from SSTable data blocks");
 
   // Scrape-time gauges. They read only atomics or the SuperVersion, never
   // mu_, so a scrape can never deadlock against the write path.
   auto add = [&](const std::string& name, const std::string& help,
                  const MetricLabels& labels, std::function<double()> fn) {
-    metric_handles_.push_back(
-        r.RegisterCallbackGauge(name, help, labels, std::move(fn)));
+    metric_handles_.push_back(r.RegisterCallbackGauge(name, help, labels, std::move(fn)));
   };
   add("lsmkv_memtable_bytes", "Active memtable arena bytes", {}, [this] {
     auto sv = GetSuperVersion();
@@ -311,16 +304,13 @@ void DBImpl::SetupMetrics() {
       [this] { return static_cast<double>(pending_compaction_bytes_.load()); });
   for (int level = 0; level < config::kNumLevels; level++) {
     const MetricLabels l = {{"level", std::to_string(level)}};
-    add("lsmkv_level_files", "Live SSTables per level", l, [this, level] {
-      return static_cast<double>(level_files_[level].load());
-    });
-    add("lsmkv_level_bytes", "Live SSTable bytes per level", l, [this, level] {
-      return static_cast<double>(level_bytes_[level].load());
-    });
+    add("lsmkv_level_files", "Live SSTables per level", l,
+        [this, level] { return static_cast<double>(level_files_[level].load()); });
+    add("lsmkv_level_bytes", "Live SSTable bytes per level", l,
+        [this, level] { return static_cast<double>(level_bytes_[level].load()); });
   }
   add("lsmkv_write_amplification",
-      "(WAL + flush + compaction bytes written) / user bytes written", {},
-      [this] {
+      "(WAL + flush + compaction bytes written) / user bytes written", {}, [this] {
         const double user = static_cast<double>(user_bytes_written_.load());
         if (user == 0) return 0.0;
         return static_cast<double>(wal_bytes_written_.load() +
@@ -380,15 +370,14 @@ Status DB::Open(const Options& options, const std::string& dbname,
     impl->m_.recovery_micros->Set(static_cast<double>(micros) / 1e6);
     impl->m_.recovery_wal_bytes->Set(static_cast<double>(impl->recovered_wal_bytes_));
     impl->m_.recovery_records->Set(static_cast<double>(impl->recovered_records_));
-    impl->logger_->Log(
-        LogLevel::kInfo, "db_opened",
-        LogFields()
-            .Add("db", dbname)
-            .Add("open_micros", micros)
-            .Add("wal_bytes_replayed", impl->recovered_wal_bytes_)
-            .Add("records_replayed", impl->recovered_records_)
-            .Add("last_sequence", impl->versions_->LastSequence())
-            .Add("memtable_shards", impl->options_.memtable_shards));
+    impl->logger_->Log(LogLevel::kInfo, "db_opened",
+                       LogFields()
+                           .Add("db", dbname)
+                           .Add("open_micros", micros)
+                           .Add("wal_bytes_replayed", impl->recovered_wal_bytes_)
+                           .Add("records_replayed", impl->recovered_records_)
+                           .Add("last_sequence", impl->versions_->LastSequence())
+                           .Add("memtable_shards", impl->options_.memtable_shards));
   } else {
     impl->logger_->Log(LogLevel::kError, "db_open_failed",
                        LogFields().Add("db", dbname).Add("status", s.ToString()));
@@ -463,9 +452,8 @@ Status DBImpl::Recover(VersionEdit* edit, std::unique_lock<std::mutex>* lock) {
     }
   }
   if (!expected.empty()) {
-    return Status::Corruption(
-        std::to_string(expected.size()) + " missing files; e.g.",
-        TableFileName(dbname_, *expected.begin()));
+    return Status::Corruption(std::to_string(expected.size()) + " missing files; e.g.",
+                              TableFileName(dbname_, *expected.begin()));
   }
 
   // Replay WALs oldest first. Sequence numbers make replay idempotent with
@@ -487,9 +475,8 @@ Status DBImpl::Recover(VersionEdit* edit, std::unique_lock<std::mutex>* lock) {
   return Status::OK();
 }
 
-Status DBImpl::RecoverLogFile(uint64_t log_number, bool last_log,
-                              VersionEdit* edit, SequenceNumber* max_sequence,
-                              bool* stream_damaged,
+Status DBImpl::RecoverLogFile(uint64_t log_number, bool last_log, VersionEdit* edit,
+                              SequenceNumber* max_sequence, bool* stream_damaged,
                               std::unique_lock<std::mutex>* lock) {
   const std::string fname = LogFileName(dbname_, log_number);
   std::unique_ptr<SequentialFile> file;
@@ -528,21 +515,19 @@ Status DBImpl::RecoverLogFile(uint64_t log_number, bool last_log,
                                : Slice(reporter.status.ToString()));
     }
     if (record.size() < WriteBatchInternal::kHeader) {
-      reporter.Corruption(record.size(),
-                          Status::Corruption("log record too small"));
+      reporter.Corruption(record.size(), Status::Corruption("log record too small"));
       continue;
     }
     WriteBatchInternal::SetContents(&batch, record);
     if (mem == nullptr) {
-      mem = std::make_shared<MemTable>(internal_comparator_,
-                                       options_.memtable_shards);
+      mem = std::make_shared<MemTable>(internal_comparator_, options_.memtable_shards);
     }
     s = WriteBatchInternal::InsertInto(&batch, mem.get());
     if (!s.ok()) return s;
     records++;
     applied_end = reader.LastRecordEndOffset();
-    const SequenceNumber last_seq = WriteBatchInternal::Sequence(&batch) +
-                                    WriteBatchInternal::Count(&batch) - 1;
+    const SequenceNumber last_seq =
+        WriteBatchInternal::Sequence(&batch) + WriteBatchInternal::Count(&batch) - 1;
     if (last_seq > *max_sequence) *max_sequence = last_seq;
 
     if (mem->ApproximateDataUsage() > options_.write_buffer_size) {
@@ -557,21 +542,20 @@ Status DBImpl::RecoverLogFile(uint64_t log_number, bool last_log,
   const bool damaged = !reporter.status.ok() || reader.truncated_tail();
   if (damaged) {
     if (mode == WalRecoveryMode::kAbsoluteConsistency) {
-      return Status::Corruption(
-          "WAL " + fname + " is damaged (kAbsoluteConsistency)",
-          reporter.status.ok() ? Slice("torn final record")
-                               : Slice(reporter.status.ToString()));
+      return Status::Corruption("WAL " + fname + " is damaged (kAbsoluteConsistency)",
+                                reporter.status.ok() ? Slice("torn final record")
+                                                     : Slice(reporter.status.ToString()));
     }
     *stream_damaged = true;
-    logger_->Log(LogLevel::kWarn, "wal_damage_tolerated",
-                 LogFields()
-                     .Add("file", fname)
-                     .Add("reason", reporter.status.ok()
-                                        ? std::string("torn final record")
-                                        : reporter.status.ToString())
-                     .Add("bytes_dropped", reporter.dropped_bytes)
-                     .Add("valid_prefix_bytes", applied_end)
-                     .Add("file_bytes", file_size));
+    logger_->Log(
+        LogLevel::kWarn, "wal_damage_tolerated",
+        LogFields()
+            .Add("file", fname)
+            .Add("reason", reporter.status.ok() ? std::string("torn final record")
+                                                : reporter.status.ToString())
+            .Add("bytes_dropped", reporter.dropped_bytes)
+            .Add("valid_prefix_bytes", applied_end)
+            .Add("file_bytes", file_size));
   }
   file.reset();
 
@@ -598,8 +582,8 @@ Status DBImpl::RecoverLogFile(uint64_t log_number, bool last_log,
       logfile_number_ = log_number;
       log_ = std::make_unique<log::Writer>(logfile_.get(), file_size);
       mem_ = mem != nullptr ? std::move(mem)
-                            : std::make_shared<MemTable>(
-                                  internal_comparator_, options_.memtable_shards);
+                            : std::make_shared<MemTable>(internal_comparator_,
+                                                         options_.memtable_shards);
       return Status::OK();
     }
   }
@@ -808,9 +792,8 @@ Status DBImpl::InsertIntoMemTable(Writer* w) {
 
 void DBImpl::WaitForPendingInserts(std::unique_lock<std::mutex>* lock) {
   switch_waiting_.store(true, std::memory_order_seq_cst);
-  inserts_cv_.wait(*lock, [this] {
-    return pending_inserts_.load(std::memory_order_seq_cst) == 0;
-  });
+  inserts_cv_.wait(
+      *lock, [this] { return pending_inserts_.load(std::memory_order_seq_cst) == 0; });
   switch_waiting_.store(false, std::memory_order_seq_cst);
 }
 
@@ -863,8 +846,7 @@ void DBImpl::RecordStall(const char* reason, uint64_t start_micros) {
                    .Add("l0_files", versions_->NumLevelFiles(0)));
 }
 
-Status DBImpl::MakeRoomForWrite(std::unique_lock<std::mutex>* lock,
-                                bool force) {
+Status DBImpl::MakeRoomForWrite(std::unique_lock<std::mutex>* lock, bool force) {
   bool allow_delay = !force;
   Status s;
   const bool compactions_enabled = !options_.disable_auto_compactions;
@@ -886,8 +868,7 @@ Status DBImpl::MakeRoomForWrite(std::unique_lock<std::mutex>* lock,
       RecordStall("l0_slowdown", t0);
       allow_delay = false;  // at most one delay per write
     } else if (!force && (mem_->NumEntries() == 0 ||
-                          mem_->ApproximateDataUsage() <=
-                              options_.write_buffer_size)) {
+                          mem_->ApproximateDataUsage() <= options_.write_buffer_size)) {
       break;  // there is room in the current memtable
     } else if (force && mem_->NumEntries() == 0) {
       break;  // nothing to flush
@@ -896,8 +877,7 @@ Status DBImpl::MakeRoomForWrite(std::unique_lock<std::mutex>* lock,
       const uint64_t t0 = env_->NowMicros();
       done_cv_.wait(*lock);
       RecordStall("memtable_full", t0);
-    } else if (compactions_enabled &&
-               l0_files >= options_.l0_stop_writes_trigger) {
+    } else if (compactions_enabled && l0_files >= options_.l0_stop_writes_trigger) {
       // Too many L0 files: every read would probe them all. Hard stall.
       const uint64_t t0 = env_->NowMicros();
       done_cv_.wait(*lock);
@@ -935,8 +915,7 @@ Status DBImpl::MakeRoomForWrite(std::unique_lock<std::mutex>* lock,
       log_ = std::make_unique<log::Writer>(logfile_.get());
       imm_ = mem_;
       has_imm_.store(true, std::memory_order_release);
-      mem_ = std::make_shared<MemTable>(internal_comparator_,
-                                        options_.memtable_shards);
+      mem_ = std::make_shared<MemTable>(internal_comparator_, options_.memtable_shards);
       force = false;  // do not switch again
       InstallSuperVersion();
       work_cv_.notify_one();
@@ -948,8 +927,7 @@ Status DBImpl::MakeRoomForWrite(std::unique_lock<std::mutex>* lock,
 
 // ---- Read path ------------------------------------------------------------------------
 
-Status DBImpl::Get(const ReadOptions& options, const Slice& key,
-                   std::string* value) {
+Status DBImpl::Get(const ReadOptions& options, const Slice& key, std::string* value) {
   const bool timed = options_.enable_latency_metrics;
   const uint64_t start = timed ? env_->NowNanos() : 0;
 
@@ -985,8 +963,7 @@ std::unique_ptr<Iterator> DBImpl::NewIterator(const ReadOptions& options) {
   sv->current->AddIterators(options, &children);
   auto internal = NewMergingIterator(&internal_comparator_, std::move(children));
   m_.iterators->Inc();
-  return NewDBIterator(options_.comparator, std::move(internal), snapshot,
-                       std::move(sv));
+  return NewDBIterator(options_.comparator, std::move(internal), snapshot, std::move(sv));
 }
 
 // ---- Background work ------------------------------------------------------------------
@@ -1082,9 +1059,9 @@ Status DBImpl::WriteLevel0Table(MemTable* mem, VersionEdit* edit,
 
 void DBImpl::BackgroundCompaction(std::unique_lock<std::mutex>* lock) {
   const bool is_manual = manual_compaction_level_ >= 0;
-  std::unique_ptr<Compaction> c =
-      is_manual ? versions_->CompactLevel(manual_compaction_level_)
-                : versions_->PickCompaction();
+  std::unique_ptr<Compaction> c = is_manual
+                                      ? versions_->CompactLevel(manual_compaction_level_)
+                                      : versions_->PickCompaction();
 
   if (c == nullptr) {
     // Nothing to do.
@@ -1142,8 +1119,8 @@ Status DBImpl::OpenCompactionOutputFile(CompactionState* compact,
     compact->outputs.push_back(out);
     lock->unlock();
   }
-  Status s = env_->NewWritableFile(TableFileName(dbname_, file_number),
-                                   &compact->outfile);
+  Status s =
+      env_->NewWritableFile(TableFileName(dbname_, file_number), &compact->outfile);
   if (s.ok()) {
     compact->builder =
         std::make_unique<TableBuilder>(table_options_, compact->outfile.get());
@@ -1180,8 +1157,7 @@ Status DBImpl::InstallCompactionResults(CompactionState* compact,
   c->AddInputDeletions(c->edit());
   const int level = c->level();
   for (const auto& out : compact->outputs) {
-    c->edit()->AddFile(level + 1, out.number, out.file_size, out.smallest,
-                       out.largest);
+    c->edit()->AddFile(level + 1, out.number, out.file_size, out.smallest, out.largest);
   }
   // One MANIFEST record: inputs disappear and outputs appear atomically.
   Status s = versions_->LogAndApply(c->edit(), lock);
@@ -1309,8 +1285,7 @@ Status DBImpl::DoCompactionWork(CompactionState* compact,
   if (status.ok()) status = InstallCompactionResults(compact, lock);
   if (status.ok()) m_.compactions->Inc();
 
-  logger_->Log(status.ok() ? LogLevel::kInfo : LogLevel::kError,
-               "compaction_finished",
+  logger_->Log(status.ok() ? LogLevel::kInfo : LogLevel::kError, "compaction_finished",
                LogFields()
                    .Add("level", level)
                    .Add("output_level", level + 1)
@@ -1397,9 +1372,8 @@ Status DBImpl::Flush() {
 Status DBImpl::WaitForCompactions() {
   std::unique_lock<std::mutex> lock(mu_);
   work_cv_.notify_one();
-  done_cv_.wait(lock, [this] {
-    return !bg_error_.ok() || (!bg_active_ && !HasBackgroundWork());
-  });
+  done_cv_.wait(
+      lock, [this] { return !bg_error_.ok() || (!bg_active_ && !HasBackgroundWork()); });
   return bg_error_;
 }
 
@@ -1467,9 +1441,9 @@ bool DBImpl::GetProperty(const Slice& property, std::string* value) {
   }
   if (in == Slice("write-amplification")) {
     const double user = static_cast<double>(user_bytes_written_.load());
-    const double total = static_cast<double>(wal_bytes_written_.load() +
-                                             flush_bytes_written_.load() +
-                                             compaction_bytes_written_.load());
+    const double total =
+        static_cast<double>(wal_bytes_written_.load() + flush_bytes_written_.load() +
+                            compaction_bytes_written_.load());
     char buf[32];
     std::snprintf(buf, sizeof(buf), "%.3f", user == 0 ? 0.0 : total / user);
     *value = buf;
@@ -1502,12 +1476,10 @@ std::string DBImpl::StatsString() {
   for (int level = 0; level < config::kNumLevels; level++) {
     const int files = v->NumFiles(level);
     if (stats_[level].count > 0 || files > 0) {
-      std::snprintf(buf, sizeof(buf),
-                    "%5d %6d %9.2f %6llu %8.2f %9.2f %10.2f\n", level, files,
-                    v->NumLevelBytes(level) / 1048576.0,
+      std::snprintf(buf, sizeof(buf), "%5d %6d %9.2f %6llu %8.2f %9.2f %10.2f\n", level,
+                    files, v->NumLevelBytes(level) / 1048576.0,
                     static_cast<unsigned long long>(stats_[level].count),
-                    stats_[level].micros / 1e6,
-                    stats_[level].bytes_read / 1048576.0,
+                    stats_[level].micros / 1e6, stats_[level].bytes_read / 1048576.0,
                     stats_[level].bytes_written / 1048576.0);
       out += buf;
     }
@@ -1541,8 +1513,7 @@ std::string DBImpl::JsonStats() {
            ",\"compactions\":" + std::to_string(stats_[level].count) +
            ",\"micros\":" + std::to_string(stats_[level].micros) +
            ",\"bytes_read\":" + std::to_string(stats_[level].bytes_read) +
-           ",\"bytes_written\":" + std::to_string(stats_[level].bytes_written) +
-           "}";
+           ",\"bytes_written\":" + std::to_string(stats_[level].bytes_written) + "}";
   }
   const CacheStats cs = block_cache_->GetStats();
   out += "],\"user_bytes\":" + std::to_string(user_bytes_written_.load()) +

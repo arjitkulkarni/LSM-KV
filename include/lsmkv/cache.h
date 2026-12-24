@@ -34,8 +34,7 @@ class Cache {
 
   // Inserts (or replaces) key -> value, charging `charge` bytes against the
   // capacity. May evict least-recently-used entries.
-  virtual void Insert(const Slice& key, std::shared_ptr<void> value,
-                      size_t charge) = 0;
+  virtual void Insert(const Slice& key, std::shared_ptr<void> value, size_t charge) = 0;
 
   // Returns the cached value, or nullptr on a miss. A hit refreshes recency.
   virtual std::shared_ptr<void> Lookup(const Slice& key) = 0;

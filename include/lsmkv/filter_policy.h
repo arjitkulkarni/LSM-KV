@@ -27,8 +27,7 @@ class FilterPolicy {
   virtual const char* Name() const = 0;
 
   // Appends a filter summarizing keys[0, n) to *dst.
-  virtual void CreateFilter(const Slice* keys, int n,
-                            std::string* dst) const = 0;
+  virtual void CreateFilter(const Slice* keys, int n, std::string* dst) const = 0;
 
   // Returns false only if `key` was definitely not in the set.
   virtual bool KeyMayMatch(const Slice& key, const Slice& filter) const = 0;

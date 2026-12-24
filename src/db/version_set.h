@@ -38,21 +38,20 @@ using FileRef = std::shared_ptr<const FileMetaData>;
 
 // Returns the smallest index i such that files[i]->largest >= key, or
 // files.size() if there is none. REQUIRES: files sorted and disjoint.
-size_t FindFile(const InternalKeyComparator& icmp,
-                const std::vector<FileRef>& files, const Slice& key);
+size_t FindFile(const InternalKeyComparator& icmp, const std::vector<FileRef>& files,
+                const Slice& key);
 
 class Version {
  public:
-  Version(const InternalKeyComparator& icmp,
-          std::shared_ptr<TableCache> table_cache)
+  Version(const InternalKeyComparator& icmp, std::shared_ptr<TableCache> table_cache)
       : icmp_(icmp), table_cache_(std::move(table_cache)) {}
   Version(const Version&) = delete;
   Version& operator=(const Version&) = delete;
 
   // Point lookup through the levels: L0 newest file first, then one binary
   // searched file per deeper level. Returns NotFound if absent or deleted.
-  Status Get(const ReadOptions& options, const LookupKey& key,
-             std::string* value, int* files_probed = nullptr) const;
+  Status Get(const ReadOptions& options, const LookupKey& key, std::string* value,
+             int* files_probed = nullptr) const;
 
   // Appends one iterator per L0 file and one concatenating iterator per
   // non-empty deeper level. Merged together they yield this Version's
@@ -60,15 +59,12 @@ class Version {
   void AddIterators(const ReadOptions& options,
                     std::vector<std::unique_ptr<Iterator>>* iters) const;
 
-  int NumFiles(int level) const {
-    return static_cast<int>(files_[level].size());
-  }
+  int NumFiles(int level) const { return static_cast<int>(files_[level].size()); }
   uint64_t NumLevelBytes(int level) const;
   const std::vector<FileRef>& files(int level) const { return files_[level]; }
 
   // Files in `level` overlapping [begin, end] (nullptr = unbounded).
-  void GetOverlappingInputs(int level, const InternalKey* begin,
-                            const InternalKey* end,
+  void GetOverlappingInputs(int level, const InternalKey* begin, const InternalKey* end,
                             std::vector<FileRef>* inputs) const;
 
   std::string DebugString() const;
@@ -77,8 +73,8 @@ class Version {
   friend class VersionSet;
   friend class Compaction;
 
-  std::unique_ptr<Iterator> NewConcatenatingIterator(
-      const ReadOptions& options, int level) const;
+  std::unique_ptr<Iterator> NewConcatenatingIterator(const ReadOptions& options,
+                                                     int level) const;
 
   const InternalKeyComparator icmp_;
   const std::shared_ptr<TableCache> table_cache_;
@@ -92,8 +88,7 @@ class Version {
 class VersionSet {
  public:
   VersionSet(std::string dbname, const Options* options,
-             std::shared_ptr<TableCache> table_cache,
-             const InternalKeyComparator* icmp);
+             std::shared_ptr<TableCache> table_cache, const InternalKeyComparator* icmp);
   VersionSet(const VersionSet&) = delete;
   VersionSet& operator=(const VersionSet&) = delete;
   ~VersionSet();
@@ -121,9 +116,7 @@ class VersionSet {
   }
 
   int NumLevelFiles(int level) const { return current_->NumFiles(level); }
-  uint64_t NumLevelBytes(int level) const {
-    return current_->NumLevelBytes(level);
-  }
+  uint64_t NumLevelBytes(int level) const { return current_->NumLevelBytes(level); }
 
   SequenceNumber LastSequence() const {
     return last_sequence_.load(std::memory_order_acquire);
@@ -167,9 +160,8 @@ class VersionSet {
   void AppendVersion(std::shared_ptr<Version> v);
   void GetRange(const std::vector<FileRef>& inputs, InternalKey* smallest,
                 InternalKey* largest) const;
-  void GetRange2(const std::vector<FileRef>& inputs1,
-                 const std::vector<FileRef>& inputs2, InternalKey* smallest,
-                 InternalKey* largest) const;
+  void GetRange2(const std::vector<FileRef>& inputs1, const std::vector<FileRef>& inputs2,
+                 InternalKey* smallest, InternalKey* largest) const;
 
   Env* const env_;
   const std::string dbname_;
@@ -200,8 +192,7 @@ class VersionSet {
 // `level + 1`.
 class Compaction {
  public:
-  Compaction(const Options* options, int level,
-             std::shared_ptr<Version> input_version);
+  Compaction(const Options* options, int level, std::shared_ptr<Version> input_version);
   Compaction(const Compaction&) = delete;
   Compaction& operator=(const Compaction&) = delete;
 
@@ -209,9 +200,7 @@ class Compaction {
   VersionEdit* edit() { return &edit_; }
 
   // which = 0: files in level(); which = 1: files in level() + 1.
-  int num_input_files(int which) const {
-    return static_cast<int>(inputs_[which].size());
-  }
+  int num_input_files(int which) const { return static_cast<int>(inputs_[which].size()); }
   const FileMetaData* input(int which, int i) const {
     return inputs_[which][static_cast<size_t>(i)].get();
   }

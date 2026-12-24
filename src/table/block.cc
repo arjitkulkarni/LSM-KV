@@ -21,8 +21,8 @@ Block::Block(std::string contents)
     if (NumRestarts() > max_restarts_allowed) {
       size_ = 0;  // the size is too small for NumRestarts()
     } else {
-      restart_offset_ = static_cast<uint32_t>(
-          size_ - (1 + NumRestarts()) * sizeof(uint32_t));
+      restart_offset_ =
+          static_cast<uint32_t>(size_ - (1 + NumRestarts()) * sizeof(uint32_t));
     }
   }
 }
@@ -36,9 +36,8 @@ namespace {
 
 // Decodes the three varint32 header fields of the entry at p. Returns
 // nullptr on malformed input; never reads at or past `limit`.
-inline const char* DecodeEntry(const char* p, const char* limit,
-                               uint32_t* shared, uint32_t* non_shared,
-                               uint32_t* value_length) {
+inline const char* DecodeEntry(const char* p, const char* limit, uint32_t* shared,
+                               uint32_t* non_shared, uint32_t* value_length) {
   if (limit - p < 3) return nullptr;
   *shared = reinterpret_cast<const uint8_t*>(p)[0];
   *non_shared = reinterpret_cast<const uint8_t*>(p)[1];
@@ -104,8 +103,8 @@ void Block::Iter::Seek(const Slice& target) {
     uint32_t shared;
     uint32_t non_shared;
     uint32_t value_length;
-    const char* key_ptr = DecodeEntry(data_ + region_offset, data_ + restarts_,
-                                      &shared, &non_shared, &value_length);
+    const char* key_ptr = DecodeEntry(data_ + region_offset, data_ + restarts_, &shared,
+                                      &non_shared, &value_length);
     if (key_ptr == nullptr || (shared != 0)) {
       CorruptionError();
       return;
@@ -178,8 +177,7 @@ namespace {
 
 class OwningBlockIterator final : public Iterator {
  public:
-  OwningBlockIterator(std::shared_ptr<const Block> block,
-                      const Comparator* comparator)
+  OwningBlockIterator(std::shared_ptr<const Block> block, const Comparator* comparator)
       : block_(std::move(block)), iter_(block_.get(), comparator) {}
 
   bool Valid() const override { return iter_.Valid(); }

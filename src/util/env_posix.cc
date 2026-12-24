@@ -6,14 +6,15 @@
 #if !defined(_WIN32)
 
 #include <fcntl.h>
-#include <sys/stat.h>
-#include <sys/types.h>
 #include <unistd.h>
 
 #include <algorithm>
 #include <cerrno>
 #include <cstring>
 #include <new>
+
+#include <sys/stat.h>
+#include <sys/types.h>
 
 #include "lsmkv/env.h"
 #include "util/env_common.h"
@@ -66,12 +67,11 @@ class PosixRandomAccessFile final : public RandomAccessFile {
       : fd_(fd), filename_(std::move(filename)) {}
   ~PosixRandomAccessFile() override { ::close(fd_); }
 
-  Status Read(uint64_t offset, size_t n, Slice* result,
-              char* scratch) const override {
+  Status Read(uint64_t offset, size_t n, Slice* result, char* scratch) const override {
     size_t done = 0;
     while (done < n) {
-      const ::ssize_t r = ::pread(fd_, scratch + done, n - done,
-                                  static_cast<off_t>(offset + done));
+      const ::ssize_t r =
+          ::pread(fd_, scratch + done, n - done, static_cast<off_t>(offset + done));
       if (r < 0) {
         if (errno == EINTR) continue;
         *result = Slice(scratch, done);
@@ -193,9 +193,8 @@ class PosixEnv final : public Env {
     return Status::OK();
   }
 
-  Status NewRandomAccessFile(
-      const std::string& fname,
-      std::unique_ptr<RandomAccessFile>* result) override {
+  Status NewRandomAccessFile(const std::string& fname,
+                             std::unique_ptr<RandomAccessFile>* result) override {
     const int fd = ::open(fname.c_str(), O_RDONLY | O_CLOEXEC);
     if (fd < 0) return PosixError(fname, errno);
     *result = std::make_unique<PosixRandomAccessFile>(fname, fd);
@@ -204,8 +203,7 @@ class PosixEnv final : public Env {
 
   Status NewWritableFile(const std::string& fname,
                          std::unique_ptr<WritableFile>* result) override {
-    const int fd =
-        ::open(fname.c_str(), O_TRUNC | O_WRONLY | O_CREAT | O_CLOEXEC, 0644);
+    const int fd = ::open(fname.c_str(), O_TRUNC | O_WRONLY | O_CREAT | O_CLOEXEC, 0644);
     if (fd < 0) return PosixError(fname, errno);
     *result = std::make_unique<PosixWritableFile>(fname, fd);
     return Status::OK();
@@ -213,29 +211,19 @@ class PosixEnv final : public Env {
 
   Status NewAppendableFile(const std::string& fname,
                            std::unique_ptr<WritableFile>* result) override {
-    const int fd =
-        ::open(fname.c_str(), O_APPEND | O_WRONLY | O_CREAT | O_CLOEXEC, 0644);
+    const int fd = ::open(fname.c_str(), O_APPEND | O_WRONLY | O_CREAT | O_CLOEXEC, 0644);
     if (fd < 0) return PosixError(fname, errno);
     *result = std::make_unique<PosixWritableFile>(fname, fd);
     return Status::OK();
   }
 
-  bool FileExists(const std::string& f) override {
-    return env_common::FileExists(f);
-  }
-  Status GetChildren(const std::string& d,
-                     std::vector<std::string>* r) override {
+  bool FileExists(const std::string& f) override { return env_common::FileExists(f); }
+  Status GetChildren(const std::string& d, std::vector<std::string>* r) override {
     return env_common::GetChildren(d, r);
   }
-  Status RemoveFile(const std::string& f) override {
-    return env_common::RemoveFile(f);
-  }
-  Status CreateDir(const std::string& d) override {
-    return env_common::CreateDir(d);
-  }
-  Status RemoveDir(const std::string& d) override {
-    return env_common::RemoveDir(d);
-  }
+  Status RemoveFile(const std::string& f) override { return env_common::RemoveFile(f); }
+  Status CreateDir(const std::string& d) override { return env_common::CreateDir(d); }
+  Status RemoveDir(const std::string& d) override { return env_common::RemoveDir(d); }
   Status GetFileSize(const std::string& f, uint64_t* s) override {
     return env_common::GetFileSize(f, s);
   }
@@ -243,8 +231,7 @@ class PosixEnv final : public Env {
     return env_common::TruncateFile(f, size);
   }
 
-  Status RenameFile(const std::string& src,
-                    const std::string& target) override {
+  Status RenameFile(const std::string& src, const std::string& target) override {
     if (::rename(src.c_str(), target.c_str()) != 0) {
       return PosixError(src, errno);
     }
@@ -260,8 +247,7 @@ class PosixEnv final : public Env {
     return s;
   }
 
-  Status LockFile(const std::string& fname,
-                  std::unique_ptr<FileLock>* lock) override {
+  Status LockFile(const std::string& fname, std::unique_ptr<FileLock>* lock) override {
     if (!env_common::LockTable::Instance().Insert(fname)) {
       return Status::IOError("lock " + fname, "already held by this process");
     }
@@ -286,9 +272,7 @@ class PosixEnv final : public Env {
 
   uint64_t NowMicros() override { return env_common::NowNanos() / 1000; }
   uint64_t NowNanos() override { return env_common::NowNanos(); }
-  void SleepForMicroseconds(int m) override {
-    env_common::SleepForMicroseconds(m);
-  }
+  void SleepForMicroseconds(int m) override { env_common::SleepForMicroseconds(m); }
 };
 
 }  // namespace

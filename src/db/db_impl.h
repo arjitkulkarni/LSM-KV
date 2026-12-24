@@ -74,8 +74,7 @@ class DBImpl final : public DB {
   ~DBImpl() override;
 
   Status Write(const WriteOptions& options, WriteBatch* updates) override;
-  Status Get(const ReadOptions& options, const Slice& key,
-             std::string* value) override;
+  Status Get(const ReadOptions& options, const Slice& key, std::string* value) override;
   std::unique_ptr<Iterator> NewIterator(const ReadOptions& options) override;
   bool GetProperty(const Slice& property, std::string* value) override;
   Status Flush() override;
@@ -109,9 +108,8 @@ class DBImpl final : public DB {
   // --- Open / recovery -------------------------------------------------------
   Status Recover(VersionEdit* edit, std::unique_lock<std::mutex>* lock);
   Status NewDB();
-  Status RecoverLogFile(uint64_t log_number, bool last_log,
-                        VersionEdit* edit, SequenceNumber* max_sequence,
-                        bool* stream_damaged,
+  Status RecoverLogFile(uint64_t log_number, bool last_log, VersionEdit* edit,
+                        SequenceNumber* max_sequence, bool* stream_damaged,
                         std::unique_lock<std::mutex>* lock);
   void SetupMetrics();
   void StartBackgroundThread();
@@ -137,8 +135,7 @@ class DBImpl final : public DB {
   void BackgroundCompaction(std::unique_lock<std::mutex>* lock);
   Status WriteLevel0Table(MemTable* mem, VersionEdit* edit,
                           std::unique_lock<std::mutex>* lock);
-  Status DoCompactionWork(CompactionState* compact,
-                          std::unique_lock<std::mutex>* lock);
+  Status DoCompactionWork(CompactionState* compact, std::unique_lock<std::mutex>* lock);
   Status OpenCompactionOutputFile(CompactionState* compact,
                                   std::unique_lock<std::mutex>* lock);
   Status FinishCompactionOutputFile(CompactionState* compact);

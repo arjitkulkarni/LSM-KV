@@ -56,8 +56,7 @@ class BlockHandle {
 
 class Footer {
  public:
-  static constexpr size_t kEncodedLength =
-      2 * BlockHandle::kMaxEncodedLength + 8;
+  static constexpr size_t kEncodedLength = 2 * BlockHandle::kMaxEncodedLength + 8;
 
   const BlockHandle& filter_handle() const { return filter_handle_; }
   void set_filter_handle(const BlockHandle& h) { filter_handle_ = h; }
@@ -90,13 +89,13 @@ struct TableReadCounters {
   Counter* bloom_negatives = nullptr;  // filter said "definitely absent"
   Counter* cache_hits = nullptr;       // data block served from the cache
   Counter* cache_misses = nullptr;
-  Counter* block_reads = nullptr;      // data block read from the file
+  Counter* block_reads = nullptr;  // data block read from the file
   Counter* block_read_bytes = nullptr;
 };
 
 // Everything a TableBuilder/Table needs. Pure data; the DB fills it once.
 struct TableOptions {
-  const Comparator* comparator = nullptr;  // orders the keys in the file
+  const Comparator* comparator = nullptr;             // orders the keys in the file
   std::shared_ptr<const FilterPolicy> filter_policy;  // may be null
   std::shared_ptr<Cache> block_cache;                 // may be null
   size_t block_size = 4096;

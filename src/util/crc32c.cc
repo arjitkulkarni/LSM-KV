@@ -36,8 +36,7 @@ constexpr Table kTables = MakeTables();
 
 inline uint32_t LoadLE32(const uint8_t* p) {
   return static_cast<uint32_t>(p[0]) | (static_cast<uint32_t>(p[1]) << 8) |
-         (static_cast<uint32_t>(p[2]) << 16) |
-         (static_cast<uint32_t>(p[3]) << 24);
+         (static_cast<uint32_t>(p[2]) << 16) | (static_cast<uint32_t>(p[3]) << 24);
 }
 
 }  // namespace
@@ -50,9 +49,9 @@ uint32_t Extend(uint32_t init_crc, const char* data, size_t n) {
     const uint32_t lo = LoadLE32(p) ^ crc;
     const uint32_t hi = LoadLE32(p + 4);
     crc = kTables[7][lo & 0xff] ^ kTables[6][(lo >> 8) & 0xff] ^
-          kTables[5][(lo >> 16) & 0xff] ^ kTables[4][lo >> 24] ^
-          kTables[3][hi & 0xff] ^ kTables[2][(hi >> 8) & 0xff] ^
-          kTables[1][(hi >> 16) & 0xff] ^ kTables[0][hi >> 24];
+          kTables[5][(lo >> 16) & 0xff] ^ kTables[4][lo >> 24] ^ kTables[3][hi & 0xff] ^
+          kTables[2][(hi >> 8) & 0xff] ^ kTables[1][(hi >> 16) & 0xff] ^
+          kTables[0][hi >> 24];
     p += 8;
     n -= 8;
   }

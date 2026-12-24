@@ -6,10 +6,10 @@
 
 #include "memtable/memtable.h"
 
-#include <gtest/gtest.h>
-
 #include <map>
 #include <thread>
+
+#include <gtest/gtest.h>
 
 #include "db/dbformat.h"
 #include "test_util.h"
@@ -31,8 +31,8 @@ class UserView {
                                                         size_t n) {
     std::vector<std::pair<std::string, std::string>> out;
     std::string ikey;
-    AppendInternalKey(&ikey, ParsedInternalKey(start, kMaxSequenceNumber,
-                                               kValueTypeForSeek));
+    AppendInternalKey(&ikey,
+                      ParsedInternalKey(start, kMaxSequenceNumber, kValueTypeForSeek));
     it_->Seek(ikey);
     std::string last_user_key;
     bool have_last = false;
@@ -129,8 +129,7 @@ TEST_P(MemTableDifferentialTest, MillionRandomOpsMatchStdMap) {
   EXPECT_EQ(static_cast<uint64_t>(seq - 1), mem->NumEntries());
 }
 
-INSTANTIATE_TEST_SUITE_P(Shards, MemTableDifferentialTest,
-                         ::testing::Values(1, 8));
+INSTANTIATE_TEST_SUITE_P(Shards, MemTableDifferentialTest, ::testing::Values(1, 8));
 
 TEST(MemTableTest, NewestVersionWins) {
   InternalKeyComparator icmp(BytewiseComparator());

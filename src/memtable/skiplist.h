@@ -71,9 +71,7 @@ class SkipList {
       node_ = node_->Next(0);
     }
     // Positions at the first entry with key >= target.
-    void Seek(const Key& target) {
-      node_ = list_->FindGreaterOrEqual(target, nullptr);
-    }
+    void Seek(const Key& target) { node_ = list_->FindGreaterOrEqual(target, nullptr); }
     void SeekToFirst() { node_ = list_->head_->Next(0); }
 
    private:
@@ -82,9 +80,7 @@ class SkipList {
   };
 
  private:
-  int GetMaxHeight() const {
-    return max_height_.load(std::memory_order_relaxed);
-  }
+  int GetMaxHeight() const { return max_height_.load(std::memory_order_relaxed); }
 
   Node* NewNode(const Key& key, int height);
   int RandomHeight();
@@ -127,9 +123,7 @@ struct SkipList<Key, Comparator>::Node {
   }
   // Relaxed variants, safe only while the node is not yet reachable.
   Node* NoBarrierNext(int n) { return next_[n].load(std::memory_order_relaxed); }
-  void NoBarrierSetNext(int n, Node* x) {
-    next_[n].store(x, std::memory_order_relaxed);
-  }
+  void NoBarrierSetNext(int n, Node* x) { next_[n].store(x, std::memory_order_relaxed); }
 
   // Variable-length: a node of height h is allocated with room for h links.
   // Must remain the last member.
@@ -162,9 +156,8 @@ int SkipList<Key, Comparator>::RandomHeight() {
 }
 
 template <typename Key, class Comparator>
-typename SkipList<Key, Comparator>::Node*
-SkipList<Key, Comparator>::FindGreaterOrEqual(const Key& key,
-                                              Node** prev) const {
+typename SkipList<Key, Comparator>::Node* SkipList<Key, Comparator>::FindGreaterOrEqual(
+    const Key& key, Node** prev) const {
   Node* x = head_;
   int level = GetMaxHeight() - 1;
   while (true) {
@@ -180,8 +173,7 @@ SkipList<Key, Comparator>::FindGreaterOrEqual(const Key& key,
 }
 
 template <typename Key, class Comparator>
-SkipList<Key, Comparator>::SkipList(Comparator cmp, Arena* arena,
-                                    uint64_t seed)
+SkipList<Key, Comparator>::SkipList(Comparator cmp, Arena* arena, uint64_t seed)
     : compare_(cmp),
       arena_(arena),
       head_(NewNode(Key() /* any key will do */, kMaxHeight)),

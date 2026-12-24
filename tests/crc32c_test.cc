@@ -2,10 +2,10 @@
 
 #include "util/crc32c.h"
 
-#include <gtest/gtest.h>
-
 #include <cstring>
 #include <string>
+
+#include <gtest/gtest.h>
 
 namespace lsmkv::crc32c {
 

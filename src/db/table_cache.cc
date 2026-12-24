@@ -7,8 +7,7 @@
 
 namespace lsmkv {
 
-TableCache::TableCache(std::string dbname, Env* env, TableOptions options,
-                       int entries)
+TableCache::TableCache(std::string dbname, Env* env, TableOptions options, int entries)
     : env_(env),
       dbname_(std::move(dbname)),
       options_(std::move(options)),
@@ -52,10 +51,9 @@ std::unique_ptr<Iterator> TableCache::NewIterator(const ReadOptions& options,
   return table->NewIterator(options);
 }
 
-Status TableCache::Get(
-    const ReadOptions& options, uint64_t file_number, uint64_t file_size,
-    const Slice& internal_key,
-    const std::function<void(const Slice&, const Slice&)>& handle) {
+Status TableCache::Get(const ReadOptions& options, uint64_t file_number,
+                       uint64_t file_size, const Slice& internal_key,
+                       const std::function<void(const Slice&, const Slice&)>& handle) {
   std::shared_ptr<Table> table;
   Status s = FindTable(file_number, file_size, &table);
   if (!s.ok()) return s;

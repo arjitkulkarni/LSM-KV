@@ -32,8 +32,7 @@ Slice GetLengthPrefixedSlice(const char* data) {
 
 int MemTable::KeyComparator::operator()(const char* a, const char* b) const {
   // Internal keys are encoded as length-prefixed strings.
-  return comparator->Compare(GetLengthPrefixedSlice(a),
-                             GetLengthPrefixedSlice(b));
+  return comparator->Compare(GetLengthPrefixedSlice(a), GetLengthPrefixedSlice(b));
 }
 
 MemTable::MemTable(const InternalKeyComparator& comparator, int num_shards)
@@ -41,8 +40,8 @@ MemTable::MemTable(const InternalKeyComparator& comparator, int num_shards)
   const int n = std::clamp(num_shards, 1, 64);
   shards_.reserve(static_cast<size_t>(n));
   for (int i = 0; i < n; i++) {
-    shards_.push_back(std::make_unique<Shard>(
-        key_comparator_, 0x5eed0000ull + static_cast<uint64_t>(i)));
+    shards_.push_back(std::make_unique<Shard>(key_comparator_,
+                                              0x5eed0000ull + static_cast<uint64_t>(i)));
   }
   empty_usage_ = ApproximateMemoryUsage();
 }
@@ -65,9 +64,9 @@ void MemTable::Add(SequenceNumber seq, ValueType type, const Slice& key,
   const size_t key_size = key.size();
   const size_t val_size = value.size();
   const size_t internal_key_size = key_size + 8;
-  const size_t encoded_len =
-      static_cast<size_t>(VarintLength(internal_key_size)) + internal_key_size +
-      static_cast<size_t>(VarintLength(val_size)) + val_size;
+  const size_t encoded_len = static_cast<size_t>(VarintLength(internal_key_size)) +
+                             internal_key_size +
+                             static_cast<size_t>(VarintLength(val_size)) + val_size;
 
   Shard& shard = *shards_[ShardIndex(key)];
   {
@@ -99,8 +98,8 @@ bool MemTable::Get(const LookupKey& key, std::string* value, Status* s) const {
   const char* entry = iter.key();
   uint32_t key_length;
   const char* key_ptr = GetVarint32Ptr(entry, entry + 5, &key_length);
-  if (comparator_.user_comparator()->Compare(
-          Slice(key_ptr, key_length - 8), key.user_key()) != 0) {
+  if (comparator_.user_comparator()->Compare(Slice(key_ptr, key_length - 8),
+                                             key.user_key()) != 0) {
     return false;
   }
   const uint64_t tag = DecodeFixed64(key_ptr + key_length - 8);
@@ -121,8 +120,7 @@ bool MemTable::Get(const LookupKey& key, std::string* value, Status* s) const {
 // arena outlives the cursor.
 class MemTableIterator final : public Iterator {
  public:
-  MemTableIterator(std::shared_ptr<const MemTable> mem,
-                   const MemTable::Table* table)
+  MemTableIterator(std::shared_ptr<const MemTable> mem, const MemTable::Table* table)
       : mem_(std::move(mem)), iter_(table) {}
 
   bool Valid() const override { return iter_.Valid(); }

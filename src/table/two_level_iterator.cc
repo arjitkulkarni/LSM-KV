@@ -9,10 +9,8 @@ namespace {
 
 class TwoLevelIterator final : public Iterator {
  public:
-  TwoLevelIterator(std::unique_ptr<Iterator> index_iter,
-                   BlockFunction block_function)
-      : block_function_(std::move(block_function)),
-        index_iter_(std::move(index_iter)) {}
+  TwoLevelIterator(std::unique_ptr<Iterator> index_iter, BlockFunction block_function)
+      : block_function_(std::move(block_function)), index_iter_(std::move(index_iter)) {}
 
   void Seek(const Slice& target) override {
     index_iter_->Seek(target);
@@ -33,9 +31,7 @@ class TwoLevelIterator final : public Iterator {
     SkipEmptyDataBlocksForward();
   }
 
-  bool Valid() const override {
-    return data_iter_ != nullptr && data_iter_->Valid();
-  }
+  bool Valid() const override { return data_iter_ != nullptr && data_iter_->Valid(); }
   Slice key() const override { return data_iter_->key(); }
   Slice value() const override { return data_iter_->value(); }
 
@@ -98,8 +94,8 @@ class TwoLevelIterator final : public Iterator {
 
 }  // namespace
 
-std::unique_ptr<Iterator> NewTwoLevelIterator(
-    std::unique_ptr<Iterator> index_iter, BlockFunction block_function) {
+std::unique_ptr<Iterator> NewTwoLevelIterator(std::unique_ptr<Iterator> index_iter,
+                                              BlockFunction block_function) {
   return std::make_unique<TwoLevelIterator>(std::move(index_iter),
                                             std::move(block_function));
 }

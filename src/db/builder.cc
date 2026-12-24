@@ -11,8 +11,7 @@
 
 namespace lsmkv {
 
-Status BuildTable(const std::string& dbname, Env* env,
-                  const TableOptions& options,
+Status BuildTable(const std::string& dbname, Env* env, const TableOptions& options,
                   const InternalKeyComparator& icmp, TableCache* table_cache,
                   Iterator* iter, FileMetaData* meta, BuildTableStats* stats) {
   Status s;

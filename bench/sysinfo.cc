@@ -18,8 +18,9 @@
 #endif
 #include <windows.h>
 #else
-#include <sys/utsname.h>
 #include <unistd.h>
+
+#include <sys/utsname.h>
 #endif
 
 #ifndef LSMKV_BUILD_FLAGS
@@ -31,8 +32,8 @@ namespace lsmkv::bench {
 namespace {
 
 std::string Trim(std::string s) {
-  while (!s.empty() && (s.back() == ' ' || s.back() == '\n' || s.back() == '\r' ||
-                        s.back() == '\0')) {
+  while (!s.empty() &&
+         (s.back() == ' ' || s.back() == '\n' || s.back() == '\r' || s.back() == '\0')) {
     s.pop_back();
   }
   size_t i = 0;
@@ -58,11 +59,20 @@ std::string JsonEscape(const std::string& s) {
   std::string out;
   for (char c : s) {
     switch (c) {
-      case '"': out += "\\\""; break;
-      case '\\': out += "\\\\"; break;
-      case '\n': out += "\\n"; break;
-      case '\r': break;
-      case '\t': out += "\\t"; break;
+      case '"':
+        out += "\\\"";
+        break;
+      case '\\':
+        out += "\\\\";
+        break;
+      case '\n':
+        out += "\\n";
+        break;
+      case '\r':
+        break;
+      case '\t':
+        out += "\\t";
+        break;
       default:
         if (static_cast<unsigned char>(c) < 0x20) continue;
         out += c;
@@ -84,15 +94,18 @@ SystemInfo CollectSystemInfo(int argc, char** argv) {
 #endif
 
 #if defined(_WIN32)
-  info.cpu_model = RegistryString(
-      HKEY_LOCAL_MACHINE, "HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0",
-      "ProcessorNameString");
-  const std::string product = RegistryString(
-      HKEY_LOCAL_MACHINE, "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion", "ProductName");
-  const std::string build = RegistryString(
-      HKEY_LOCAL_MACHINE, "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion", "CurrentBuild");
-  const std::string display = RegistryString(
-      HKEY_LOCAL_MACHINE, "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion", "DisplayVersion");
+  info.cpu_model = RegistryString(HKEY_LOCAL_MACHINE,
+                                  "HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0",
+                                  "ProcessorNameString");
+  const std::string product =
+      RegistryString(HKEY_LOCAL_MACHINE,
+                     "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion", "ProductName");
+  const std::string build =
+      RegistryString(HKEY_LOCAL_MACHINE,
+                     "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion", "CurrentBuild");
+  const std::string display =
+      RegistryString(HKEY_LOCAL_MACHINE,
+                     "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion", "DisplayVersion");
   // Windows 11 still reports "Windows 10" in ProductName; the build number
   // (>= 22000) is the reliable discriminator.
   std::string name = product;
@@ -114,7 +127,8 @@ SystemInfo CollectSystemInfo(int argc, char** argv) {
     }
   }
   struct utsname u {};
-  if (uname(&u) == 0) info.os = std::string(u.sysname) + " " + u.release + " " + u.machine;
+  if (uname(&u) == 0)
+    info.os = std::string(u.sysname) + " " + u.release + " " + u.machine;
   const long pages = sysconf(_SC_PHYS_PAGES);
   const long page_size = sysconf(_SC_PAGE_SIZE);
   if (pages > 0 && page_size > 0) {
@@ -159,8 +173,8 @@ std::string ToJson(const SystemInfo& i) {
   return std::string("{") + "\"cpu_model\":\"" + JsonEscape(i.cpu_model) + "\"," +
          "\"hardware_threads\":" + std::to_string(i.hardware_threads) + "," +
          "\"memory_gib\":" + mem + "," + "\"os\":\"" + JsonEscape(i.os) + "\"," +
-         "\"cpu_governor\":\"" + JsonEscape(i.cpu_governor) + "\"," +
-         "\"compiler\":\"" + JsonEscape(i.compiler) + "\"," + "\"build_flags\":\"" +
+         "\"cpu_governor\":\"" + JsonEscape(i.cpu_governor) + "\"," + "\"compiler\":\"" +
+         JsonEscape(i.compiler) + "\"," + "\"build_flags\":\"" +
          JsonEscape(i.build_flags) + "\"," + "\"timestamp_utc\":\"" + i.timestamp_utc +
          "\"," + "\"command_line\":\"" + JsonEscape(i.command_line) + "\"}";
 }
