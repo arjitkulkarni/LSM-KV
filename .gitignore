@@ -12,6 +12,9 @@ micro-bench-tmp/
 # Personal notes, never published
 private/
 
+# Second copy of site/index.html for other hosts
+site/dist/
+
 # Editors / OS
 .vscode/
 .idea/

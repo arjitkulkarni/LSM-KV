@@ -115,12 +115,20 @@ def main() -> int:
         run_cells(bench, cells, ["--workload=A", "--threads=8", *timing], args.reps,
                   out / "shards", scratch)
     else:
-        cells = [(w, {"lsmkv": ["--engine=lsmkv"], "leveldb": ["--engine=leveldb"]})
-                 for w in ("load", "A", "B", "C", "F")]
+        # Both ends: 8 threads shows contention, 1 thread shows per-operation cost.
+        # Swap in the workload per cell; "<w>-t1" cells are single-threaded.
+        eight = ("load", "A", "B", "C", "F")
+        one = ("load", "A", "C")
+        names = [*eight, *(f"{w}-t1" for w in one)]
+        cells = []
+        for name in names:
+            w, _, t = name.partition("-t")
+            args_ = [f"--workload={w}", f"--threads={t or 8}"]
+            cells.append((name, {e: [f"--engine={e}", *args_] for e in ("lsmkv", "leveldb")}))
         # Files are named <engine>-<workload>.json, so write per cell then rename.
         tmp_out = out / "leveldb" / "_ab"
-        run_cells(bench, cells, ["--threads=8", *timing], args.reps, tmp_out, scratch)
-        for w in ("load", "A", "B", "C", "F"):
+        run_cells(bench, cells, timing, args.reps, tmp_out, scratch)
+        for w in names:
             for e in ("lsmkv", "leveldb"):
                 src = tmp_out / f"{w}-{e}.json"
                 if src.exists():

@@ -5,6 +5,8 @@
 #   bench/run_all.sh              # full methodology (~90 min on a laptop)
 #   QUICK=1 bench/run_all.sh      # smoke run: short durations, 1 rep (~10 min)
 #   SKIP_LEVELDB=1 bench/run_all.sh
+#   ONLY="shards openloop" bench/run_all.sh   # re-measure some sections only
+#       (micro bloom ycsb scaling shards openloop stall crash leveldb)
 #
 # Methodology (full mode): fresh load per rep, WaitForCompactions() before the
 # measured phase, 5 s warmup, 20 s steady state, 5 reps, median reported. More,
@@ -26,12 +28,13 @@ EXE=""
 case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) EXE=".exe" ;; esac
 
 if [ "$QUICK" = "1" ]; then
-  WARMUP=2; DURATION=8; REPS=1; RECORDS=300000; CRASH_ITERS=25
+  WARMUP=2; DURATION=8; REPS=1; RECORDS=300000; CRASH_ITERS=25; OL_REPS=1
 else
-  WARMUP=5; DURATION=20; REPS=5; RECORDS=1000000; CRASH_ITERS=200
+  WARMUP=5; DURATION=20; REPS=5; RECORDS=1000000; CRASH_ITERS=200; OL_REPS=3
 fi
 THREADS=8
 
+want() { [ -z "${ONLY:-}" ] || [[ " $ONLY " == *" $1 "* ]]; }
 log() { printf '\n=== %s ===\n' "$*"; }
 
 # Windows: keep the machine from idle-sleeping for the whole run (a suspend
@@ -86,15 +89,20 @@ run_bench() {  # run_bench <out.json> [flags...]
            --records=$RECORDS --out="$out" "$@"
 }
 
-# ---- 1. Component micro-benchmarks (Day 1 baseline) -------------------------
+# ---- 1. Component micro-benchmarks -------------------------
+if want micro; then
 log "micro-bench"
 "$BUILD/micro-bench$EXE" --dir="$SCRATCH/micro" --out="$OUT/micro.json"
+fi
 
 # ---- 2. Bloom filter sweep ----------------------------------------------------
+if want bloom; then
 log "bloom sweep"
 "$BUILD/bloom-sweep$EXE" --db="$SCRATCH/bloom" --out="$OUT/bloom_sweep.json"
+fi
 
 # ---- 3. YCSB matrix at 8 threads -----------------------------------------------
+if want ycsb; then
 for W in A B C D F; do
   for D in zipfian uniform; do
     [ "$W" = "D" ] && [ "$D" = "zipfian" ] && D=latest
@@ -104,36 +112,43 @@ for W in A B C D F; do
 done
 log "YCSB load"
 run_bench "$OUT/ycsb/lsmkv-load.json" --workload=load --threads=$THREADS
+fi
 
 # ---- 4. Performance pass: scaling before/after the one fix ---------------------
 # Interleaved (baseline, fix, fix, baseline, ...) so machine drift over the run
 # cannot favour either side. See bench/ab.py.
-PY=$(command -v python3 || command -v python)
+if want scaling; then
 log "scaling A/B (interleaved)"
 "$PY" bench/ab.py scaling --build "$BUILD" --out "$OUT" --reps $REPS \
       --records $RECORDS --warmup $WARMUP --duration $DURATION
+fi
+if want shards; then
 # Memtable sharding: 1 lock vs 8 locks at 8 threads (interleaved as well).
 log "shards A/B (interleaved)"
 "$PY" bench/ab.py shards --build "$BUILD" --out "$OUT" --reps $REPS \
       --records $RECORDS --warmup $WARMUP --duration $DURATION
+fi
 
 # ---- 5. Coordinated omission: closed loop vs open loop at fixed rates -----------
+if want openloop; then
 # Calibrate the maximum *now*, not from an earlier run: absolute throughput on
 # a laptop drifts, and a rate derived from a quieter moment can already be an
 # overload. 110% is included on purpose, to show what overload looks like.
 log "open loop: calibrate max (closed loop, measured immediately before)"
 "$BENCH" --db="$SCRATCH/db" --workload=A --threads=$THREADS --records=$RECORDS \
-         --warmup=$WARMUP --duration=$DURATION --reps=1 --out="$OUT/openloop/A-calibration.json"
+         --warmup=$WARMUP --duration=$DURATION --reps=$OL_REPS --out="$OUT/openloop/A-calibration.json"
 MAX=$("$PY" -c "import json;print(int(json.load(open('$OUT/openloop/A-calibration.json'))['median']['throughput']))")
 for PCT in 50 80 95 110; do
   RATE=$((MAX * PCT / 100))
   log "open loop A @ ${PCT}% of calibrated max ($RATE ops/s)"
   "$BENCH" --db="$SCRATCH/db" --workload=A --threads=$THREADS --records=$RECORDS \
-           --warmup=$WARMUP --duration=$DURATION --reps=1 --rate=$RATE \
+           --warmup=$WARMUP --duration=$DURATION --reps=$OL_REPS --rate=$RATE \
            --out="$OUT/openloop/A-rate$PCT.json"
 done
+fi
 
 # ---- 6. Write-stall regression (tiny memtable) with a metrics time series --------
+if want stall; then
 log "stall: normal memtable (4 MiB)"
 "$BENCH" --db="$SCRATCH/db" --workload=A --threads=$THREADS --records=$RECORDS \
          --warmup=5 --duration=$DURATION --reps=1 --write_buffer=4194304 \
@@ -142,13 +157,16 @@ log "stall: regression (64 KiB memtable)"
 "$BENCH" --db="$SCRATCH/db" --workload=A --threads=$THREADS --records=$RECORDS \
          --warmup=5 --duration=$DURATION --reps=1 --write_buffer=65536 \
          --out="$OUT/stall/tiny.json" --timeseries="$OUT/stall/tiny-timeseries.json"
+fi
 
 # ---- 7. Crash matrix --------------------------------------------------------------
+if want crash; then
 log "crash matrix ($CRASH_ITERS iterations)"
 "$PY" tools/crash_matrix.py --build "$BUILD" --iterations $CRASH_ITERS --out "$OUT/crash_matrix.json"
+fi
 
 # ---- 8. Credibility anchor: identical harness against LevelDB 1.23 ---------------
-if [ "${SKIP_LEVELDB:-0}" != "1" ]; then
+if [ "${SKIP_LEVELDB:-0}" != "1" ] && want leveldb; then
   log "LSM-KV vs LevelDB (interleaved)"
   "$PY" bench/ab.py leveldb --build "$LDB_BUILD" --out "$OUT" --reps $REPS \
         --records $RECORDS --warmup $WARMUP --duration $DURATION

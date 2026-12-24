@@ -210,14 +210,21 @@ def build_summary(res: Path) -> dict:
         }
 
     cmp_rows = []
-    for w in ("load", "A", "B", "C", "F"):
-        a = load(res / "leveldb" / f"lsmkv-{w}.json")
-        b = load(res / "leveldb" / f"leveldb-{w}.json")
+    for name in ("load", "A", "B", "C", "F", "load-t1", "A-t1", "C-t1"):
+        w, _, t = name.partition("-t")
+        threads = int(t or 8)
+        a = load(res / "leveldb" / f"lsmkv-{name}.json")
+        b = load(res / "leveldb" / f"leveldb-{name}.json")
         if not a or not b:
             continue
+        # The label must match what actually ran.
+        for j in (a, b):
+            ran = (j["config"]["workload"], j["config"]["threads"])
+            if ran != (w, threads):
+                raise SystemExit(f"leveldb/{name}: result is for {ran}, expected {(w, threads)}")
         key = "load_ops_per_sec" if w == "load" else "throughput"
         cmp_rows.append({
-            "workload": w,
+            "workload": w, "threads": threads,
             "lsmkv": a["median"][key], "leveldb": b["median"][key],
             "lsmkv_p99": median_lat(a, "all", "p99"), "leveldb_p99": median_lat(b, "all", "p99"),
             "lsmkv_wa": _wa(a), "leveldb_wa": None,
@@ -405,7 +412,7 @@ def md_nightly(s):
     modes = ", ".join(f"{k}: {fmt_int(v)}" for k, v in n["iterations_by_mode"].items())
     return "\n".join([
         "| | |", "|---|---|",
-        f"| Nights | {n['nights']} ({n['first']} to {n['last']}), a new random seed each night |",
+        f"| CI runs | {n['nights']} ({n['first']} to {n['last']}), a new random seed each run |",
         f"| Crash iterations | {fmt_int(n['iterations'])} ({modes}) |",
         f"| Failed iterations | **{n['failures']}** |",
         f"| Acknowledged writes | {fmt_int(n['acknowledged_writes'])} |",
@@ -419,11 +426,11 @@ def md_leveldb(s):
     rows = s.get("leveldb", [])
     if not rows:
         return "_not run_"
-    out = ["| Workload | LSM-KV (ops/s) | LevelDB 1.23 (ops/s) | Ratio | LSM-KV p99 | LevelDB p99 |",
-           "|---|---:|---:|---:|---:|---:|"]
+    out = ["| Workload | Threads | LSM-KV (ops/s) | LevelDB 1.23 (ops/s) | Ratio | LSM-KV p99 | LevelDB p99 |",
+           "|---|---:|---:|---:|---:|---:|---:|"]
     for r in rows:
         ratio = r["lsmkv"] / r["leveldb"] if r["leveldb"] else 0
-        out.append(f"| {r['workload']} | {fmt_int(r['lsmkv'])} | {fmt_int(r['leveldb'])} | "
+        out.append(f"| {r['workload']} | {r['threads']} | {fmt_int(r['lsmkv'])} | {fmt_int(r['leveldb'])} | "
                    f"{ratio:.2f}× | {fmt_us(r['lsmkv_p99'])} | {fmt_us(r['leveldb_p99'])} |")
     return "\n".join(out)
 
@@ -489,8 +496,8 @@ def md_headline(s):
                     f"{fmt_int(h['acked_writes_verified'])} acknowledged writes verified |")
     n = s.get("nightly")
     if n:
-        rows.append(f"| Same matrix, nightly in CI on Linux ({n['first']} to {n['last']}) | "
-                    f"**{fmt_int(n['iterations'])} crashes over {n['nights']} nights, {n['failures']} failures**, "
+        rows.append(f"| Same matrix in CI on Linux, nightly ({n['first']} to {n['last']}) | "
+                    f"**{fmt_int(n['iterations'])} crashes over {n['nights']} runs, {n['failures']} failures**, "
                     f"{n['lost']} of {fmt_int(n['acknowledged_writes'])} acknowledged writes lost |")
     if "bloom10_fp_pct" in h:
         rows.append(f"| Bloom filter, 10 bits/key | {h['bloom10_fp_pct']}% false positives; "
@@ -505,10 +512,12 @@ def md_headline(s):
                     f"{m['memtable_bytes_per_entry']:.0f} B "
                     f"({m['memtable_overhead_bytes_per_entry']:.0f} B overhead) |")
     if s.get("leveldb"):
-        parts = []
-        for r in s["leveldb"]:
-            parts.append(f"{r['workload']} {r['lsmkv'] / r['leveldb']:.2f}×")
-        rows.append(f"| vs LevelDB 1.23, same harness & box (throughput ratio) | {', '.join(parts)} |")
+        for threads in (8, 1):
+            parts = [f"{r['workload']} {r['lsmkv'] / r['leveldb']:.2f}×"
+                     for r in s["leveldb"] if r["threads"] == threads]
+            if parts:
+                rows.append(f"| vs LevelDB 1.23, same harness & box, {threads} thread{'s' if threads > 1 else ''} "
+                            f"(throughput ratio) | {', '.join(parts)} |")
     sysi = s.get("system", {})
     rows.append(f"| Machine | {sysi.get('cpu_model', '?')}, {sysi.get('os', '?')} |")
     return "\n".join(rows)
