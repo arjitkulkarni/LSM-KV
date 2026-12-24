@@ -41,7 +41,20 @@ Every figure below is printed by the project's own harness
 [`results/`](results/)). Headline claims are rounded down.
 
 <!-- BEGIN:headline -->
-_run `bench/run_all.sh`_
+| | |
+|---|---|
+| YCSB-A (50% updates, Zipfian), 8 threads | **490,000+ ops/s** median (5 reps: 425k–559k), p99 49.7 µs, p99.9 140 µs |
+| YCSB-C (read-only, Zipfian), 8 threads | **710,000+ ops/s** median (5 reps: 381k–878k), p99 39.9 µs |
+| Write-path fix (spin-then-block commit queue), 8 writers | **2.8×** write throughput (82,057 → 230,943 ops/s) |
+| Same fix on YCSB-A, 8 threads | **3.7×** |
+| Crash matrix (SIGKILL / torn WAL tail / fsync failure) | **200 iterations, 0 failures**, 12,605,952 acknowledged writes verified |
+| Same matrix in CI on Linux, nightly (2026-10-02 to 2026-12-24) | **12,400 crashes over 62 runs, 0 failures**, 0 of 1,874,061,877 acknowledged writes lost |
+| Bloom filter, 10 bits/key | 0.84% false positives; **99.1% fewer** SSTable reads per negative lookup |
+| Recovery (WAL replay + Open) after a crash | p50 12.5 ms, max 49.3 ms |
+| Memtable memory per entry (16 B key, 100 B value) | 149 B (33 B overhead) |
+| vs LevelDB 1.23, same harness & box, 8 threads (throughput ratio) | load 3.30×, A 2.87×, B 1.36×, C 0.40×, F 3.08× |
+| vs LevelDB 1.23, same harness & box, 1 thread (throughput ratio) | load 0.62×, A 0.75×, C 0.41× |
+| Machine | AMD Ryzen 9 8940HX with Radeon Graphics, Windows 11 Home Single Language 26H2 (build 26300) |
 <!-- END:headline -->
 
 <p>
@@ -317,7 +330,7 @@ bench/           YCSB harness, micro-benchmarks, Bloom sweep, LevelDB adapter,
                  run_all.sh, report.py, profile.sh
 tests/           GoogleTest suite
 observability/   Prometheus + Grafana (dashboard JSON, docker compose)
-site/            the project website (static; reads site/data/results.js)
+site/            the project website (static; site/build.py inlines the results)
 ```
 
 ## Limitations
@@ -325,6 +338,9 @@ site/            the project website (static; reads site/data/results.js)
 Deliberate, and documented rather than hidden:
 
 * **Single node.** No replication or consensus.
+* **Slower than LevelDB on read-only and single-threaded workloads** (see
+  [the comparison](BENCHMARKS.md#credibility-anchor-leveldb-123-same-harness-same-box)):
+  table files are read with positional reads, not memory-mapped.
 * **No MVCC snapshots or transactions.** Iterators get a point-in-time view,
   but there is no user-facing snapshot handle. Because of that, compaction
   keeps only the newest version of each key.
