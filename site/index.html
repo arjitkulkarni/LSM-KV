@@ -155,7 +155,7 @@ section { padding-block: clamp(80px, 12vw, 160px); }
 }
 .bar.scrolled { border-bottom-color: var(--line); }
 .bar .wrap { display: flex; align-items: center; gap: 28px; height: 64px; }
-.brand { display: flex; align-items: center; gap: 10px; text-decoration: none; font-weight: 750; font-stretch: 112%; letter-spacing: -0.01em; font-size: 18px; }
+.brand {white-space:nowrap; display: flex; align-items: center; gap: 10px; text-decoration: none; font-weight: 750; font-stretch: 112%; letter-spacing: -0.01em; font-size: 18px; }
 .mark { display: grid; gap: 2px; width: 18px; }
 .mark i { display: block; height: 4px; background: var(--ink); border-radius: 2px; }
 .mark i:nth-child(1) { width: 8px; } .mark i:nth-child(2) { width: 12px; } .mark i:nth-child(3) { width: 18px; }
@@ -573,7 +573,7 @@ footer.stage { padding-block: clamp(80px, 11vw, 140px) 40px; }
       <div class="panel">
         <div>
           <h3>A regression, caught on the dashboard.</h3>
-          <p>Shrinking the memtable from 4 MiB to 64 KiB floods L0 with tiny files. The compaction-backlog gauge climbs and writers start stalling. This is the kind of regression the metrics exist to catch.</p>
+          <p>Shrinking the memtable from 4 MiB to 64 KiB floods L0 with tiny files. Writers then stall in every sampled second and throughput collapses. The stall counters show it immediately, by cause.</p>
           <div class="kicker" id="stallKicker"></div>
         </div>
         <div class="chart-wrap" id="stallChart"></div>
@@ -626,7 +626,7 @@ footer.stage { padding-block: clamp(80px, 11vw, 140px) 40px; }
       <div class="decisions">
         <div class="decision">
           <h3>A skiplist, not a red-black tree</h3>
-          <p>An insert changes at most 12 forward pointers, each published with one release-store after the node is built. So readers take <b>no lock at all</b>, and memtable reads scale with cores.</p>
+          <p>An insert changes at most 12 forward pointers, each published with one release-store after the node is built. So readers take <b>no lock at all</b>.</p>
           <p class="cost">Cost: p = 1/4 gives an expected (1/p)·log<sub>1/p</sub> n = 2 log<sub>2</sub> n comparisons, about a balanced tree’s count, at 1.33 pointers per node.</p>
         </div>
         <div class="decision">
@@ -663,14 +663,14 @@ footer.stage { padding-block: clamp(80px, 11vw, 140px) 40px; }
 <footer class="stage">
   <div class="wrap">
     <p class="eyebrow">Reproduce</p>
-    <h2 class="display">Every number on this page,<br>from one command.</h2>
+    <h2 class="display">Rerun every benchmark<br>with one command.</h2>
     <div class="repro">
       <code id="reproCmd">bench/run_all.sh</code>
       <button class="pill" type="button" id="copyRepro">Copy</button>
     </div>
     <div class="fineprint">
       <span id="machine"></span>
-      <span>C++17 · CMake · GoogleTest · MIT</span>
+      <span>C++17 · CMake · GoogleTest · MIT, with parts derived from LevelDB (BSD)</span>
     </div>
   </div>
 </footer>
@@ -772,7 +772,7 @@ function cdfSvg(compact) {
   let g = "";
   if (!compact) {
     for (let d = x0; d <= x1; d *= 10) g += `<line class="c-grid" x1="${x(d)}" x2="${x(d)}" y1="${m.t}" y2="${H - m.b}"/><text class="c-tick" x="${x(d)}" y="${H - m.b + 20}" text-anchor="middle">${d >= 1000 ? d / 1000 + " ms" : d + " µs"}</text>`;
-    [0, .5, .9, .99, 1].forEach(v => { g += `<text class="c-tick" x="${m.l - 10}" y="${y(v) + 4}" text-anchor="end">${v === 0 ? "0" : v === 1 ? "1" : v}</text>`; });
+    [0, .5, .9, .99].forEach(v => { g += `<text class="c-tick" x="${m.l - 10}" y="${y(v) + 4}" text-anchor="end">${v}</text>`; });
     g += `<line class="c-axis" x1="${m.l}" x2="${W - m.r}" y1="${H - m.b}" y2="${H - m.b}"/>`;
   }
   const pts = cdf.map(p => [x(Math.max(p[0], x0)), y(p[1])]);
@@ -782,7 +782,7 @@ function cdfSvg(compact) {
     const y0 = (R.ycsb || []).find(r => r.workload === "A" && r.distribution === "zipfian");
     if (y0) [["p50", y0.p50, .5], ["p99", y0.p99, .99], ["p99.9", y0.p999, .999]].forEach(([n, v, q]) => {
       if (v == null) return; const xx = x(Math.max(v, x0));
-      g += `<line class="c-warn-line" x1="${xx}" x2="${xx}" y1="${m.t}" y2="${H - m.b}"/><text class="c-lab" x="${xx + 6}" y="${y(q) - (n === "p99.9" ? 18 : 8)}">${n} ${fmtUs(v)}</text>`;
+      g += `<line class="c-warn-line" x1="${xx}" x2="${xx}" y1="${m.t}" y2="${H - m.b}"/><text class="c-lab" x="${xx + 6}" y="${n === "p50" ? y(q) - 8 : n === "p99" ? m.t + 28 : m.t + 48}">${n} ${fmtUs(v)}</text>`;
     });
   }
   return svg(W, H, g, "Latency CDF for YCSB-A at 8 threads, log-scale microseconds");
@@ -873,9 +873,13 @@ function renderHero() {
   const h = R.headline || {}, crash = (R.crash || {}).summary;
   const load8 = ((R.scaling || {}).load || {});
   const stats = [];
-  if (crash) {
-    stats.push({big: crash.iterations, label: "crash iterations under load: SIGKILL, torn WAL tails, failed fsyncs", src: "tools/crash_matrix.py"});
-    stats.push({big: crash.failures === 0 ? "0" : crash.failures, cls: crash.failures === 0 ? "good" : "", label: "acknowledged writes lost across all of them", src: `${fmtInt(crash.acknowledged_writes_verified)} acks verified`});
+  // Prefer the long-running CI history; fall back to the local 200-iteration run.
+  const ci = R.nightly;
+  const c = ci ? {n: ci.iterations, lost: ci.lost, acks: ci.acknowledged_writes, src: `${ci.nights} CI runs, ${ci.failures} failures`}
+    : crash ? {n: crash.iterations, lost: crash.failures, acks: crash.acknowledged_writes_verified, src: "tools/crash_matrix.py"} : null;
+  if (c) {
+    stats.push({big: c.n >= 1000 ? (Math.floor(c.n / 100) / 10) + "k" : c.n, label: "crashes under load: SIGKILL, torn WAL tails, failed fsyncs", src: c.src});
+    stats.push({big: c.lost, cls: c.lost === 0 ? "good" : "", label: "acknowledged writes lost across all of them", src: `of ${fmtInt(c.acks)} acknowledged`});
   }
   if (h.fix_speedup_load_8t) stats.push({big: h.fix_speedup_load_8t.toFixed(1) + "<small>×</small>", label: "write throughput at 8 threads from one diagnosed fix", src: `${fmtInt(load8.baseline && load8.baseline["8"] && load8.baseline["8"].throughput)} → ${fmtInt(load8.adaptive && load8.adaptive["8"] && load8.adaptive["8"].throughput)} ops/s`});
   if (h.ycsb_a_ops) stats.push({big: fmtCompact(h.ycsb_a_ops) + "<small>+</small>", label: "ops/s on YCSB-A (50% updates, Zipfian), 8 threads", src: "lsmkv-bench, median of 5"});
@@ -892,7 +896,7 @@ const CARDS = [
   {id: "db", kind: "term", tags: ["Compaction"], title: "Levels at rest", sub: "L0 overlaps; L1 and deeper are sorted and disjoint.", why: "L0 is scored by file count, because every L0 file costs every read a probe. Deeper levels are scored by bytes against a 10× geometric target, which bounds write amplification to roughly the multiplier times the number of levels."},
   {id: "metrics", kind: "term", tags: ["Observability"], title: "A live /metrics scrape", sub: "Prometheus text format, from a running benchmark.", why: "Counters, gauges and HDR-style histograms, exported in the Prometheus text exposition format by a tiny built-in HTTP endpoint: ops by type, latency, cache hit ratio, compaction backlog, stalls by cause, fsync latency, group-commit size and bytes per level."},
   {id: "log", kind: "term", tags: ["Observability", "Recovery"], title: "Every decision, as JSON", sub: "Flushes, compactions, stalls and recovery choices.", why: "The engine writes one JSON object per event to <db>/LOG, so a post-mortem can be answered with jq instead of grep: which WAL tail was truncated, how many bytes each compaction rewrote, how long a stall lasted."},
-  {id: "api", kind: "term", tags: ["Engine"], title: "The public contract", sub: "An abstract DB, written before the implementation.", why: "Callers program against DB and never see DBImpl, which is how the benchmark drives LSM-KV and LevelDB through one code path. Open hands back a unique_ptr and iterators come back as unique_ptr, so no call site writes new or delete. Status is [[nodiscard]]."},
+  {id: "api", kind: "term", tags: ["Engine"], title: "The public contract", sub: "An abstract DB; callers never see the implementation.", why: "Callers program against DB and never see DBImpl, which is how the benchmark drives LSM-KV and LevelDB through one code path. Open hands back a unique_ptr and iterators come back as unique_ptr, so no call site writes new or delete. Status is [[nodiscard]]."},
   {id: "handoff", kind: "term", tags: ["Concurrency", "Write path"], title: "The commit-queue hand-off fix", sub: "Spin, then yield, then block, and one use-after-free avoided.", why: "Queued writers wait on an atomic state published with a release-store under the DB mutex. Reading `blocked` before the store matters: a spinning follower can see kDone, return and destroy its stack-allocated Writer before the leader touches it again."},
   {id: "recovery", kind: "term", tags: ["Recovery"], title: "Torn tail or corruption?", sub: "A valid record after damage means the damage is not a crash artifact.", why: "A crash can only tear the last record in the WAL stream. So if a checksum-valid record follows a bad one, the bad one is corruption, and skipping it would silently drop acknowledged writes. The default policy refuses to open instead."},
   {id: "skiplist", kind: "term", tags: ["Concurrency", "Engine"], title: "Lock-free readers", sub: "Link bottom-up; publish with release.", why: "The new node is fully built before it becomes reachable. Each level's link is published with a release-store, and readers follow links with acquire-loads, so a reader running alongside a writer always sees a consistent list without taking a lock."},
@@ -900,7 +904,7 @@ const CARDS = [
   {id: "chart-scaling", kind: "chart", tags: ["Benchmarks", "Concurrency"], title: "Before / after, 1–16 threads", sub: "Write throughput with the baseline and the fix.", why: "Both columns come from the same binary, toggled by Options::adaptive_write_wait, with the same methodology: fresh load, 5 s warmup, 20 s measured, median of five.", svg: c => scalingSvg("load", c)},
   {id: "chart-cdf", kind: "chart", tags: ["Benchmarks"], title: "Latency CDF, YCSB-A", sub: "Every request, log-scale.", why: "The whole distribution, not three percentiles. Reads resolve in single-digit microseconds, and the tail belongs to updates waiting behind a memtable flush or a group commit.", svg: c => cdfSvg(c)},
   {id: "chart-bloom", kind: "chart", tags: ["Read path", "Benchmarks"], title: "Bloom bits vs. block reads", sub: "Reads per lookup of a missing key.", why: "With the block cache disabled, the engine's own counter of SSTable block reads shows what each extra bit per key buys: without a filter a miss probes every candidate table, and with 10 bits it rarely touches the disk.", svg: c => bloomSvg(c)},
-  {id: "chart-stall", kind: "chart", tags: ["Observability", "Benchmarks"], title: "A write-stall regression", sub: "Backlog climbs, stalls appear.", why: "Sampled once a second from the metrics registry during a run: compaction backlog (area), throughput (line) and hard write stalls (red ticks), with a normal memtable and a deliberately tiny one.", svg: c => stallSvg(c)},
+  {id: "chart-stall", kind: "chart", tags: ["Observability", "Benchmarks"], title: "A write-stall regression", sub: "Stalls every second; throughput collapses.", why: "Sampled once a second from the metrics registry during a run: compaction backlog (area), throughput (line) and hard write stalls (red ticks), with a normal memtable and a deliberately tiny one.", svg: c => stallSvg(c)},
   {id: "chart-openloop", kind: "chart", tags: ["Benchmarks"], title: "Coordinated omission", sub: "What closed-loop clients do not see.", why: "At each offered rate the grey bar is service time, which is what a closed-loop harness would report. The blue bar is latency measured from each request's scheduled send time.", svg: c => openloopSvg(c)},
 ];
 const CATS = ["All", "Write path", "Read path", "Recovery", "Compaction", "Concurrency", "Observability", "Benchmarks", "Engine"];
@@ -1024,7 +1028,7 @@ function renderFlow() {
 function renderNumbers() {
   const sys = R.system || {};
   const ycsbA = (R.ycsb || []).find(r => r.workload === "A" && r.distribution === "zipfian");
-  const method = ["fresh load per rep", "10 s warmup", "60 s steady state", "3 reps · median", "HDR histograms ≤0.8%", "open-loop mode", "1M × 100 B records"];
+  const method = ["fresh load per rep", "5 s warmup", "20 s steady state", "5 reps · median", "HDR histograms ≤0.8%", "open-loop mode", "1M × 100 B records"];
   $("method").innerHTML = method.map(m => `<span>${esc(m)}</span>`).join("");
   let scalingWl = "load";
   const drawScaling = () => { $("scalingChart").innerHTML = scalingSvg(scalingWl, false); };
@@ -1055,7 +1059,7 @@ function renderNumbers() {
 
   $("olChart").innerHTML = openloopSvg(false) + `<div class="legend"><span><i style="background:var(--chart-base)"></i>service time (closed-loop view)</span><span><i style="background:var(--chart-accent)"></i>latency from scheduled start</span></div>`;
   const ol = (R.openloop || []).find(r => r.pct_of_max === 95) || (R.openloop || []).slice(-1)[0];
-  if (ol && ol.service_p99 && ol.latency_p99) $("olKicker").innerHTML = `${(ol.latency_p99 / ol.service_p99).toFixed(1)}× <small>higher p99 than a closed-loop client would report, at ${ol.pct_of_max}% of max load</small>`;
+  if (ol && ol.service_p99 && ol.latency_p99) $("olKicker").innerHTML = `${fmtUs(ol.service_p99)} → ${fmtUs(ol.latency_p99)} <small>p99 at ${ol.pct_of_max}% of max load: what a closed-loop client reports, and what callers wait</small>`;
 
   $("stallChart").innerHTML = stallSvg(false) + `<div class="legend"><span><i style="background:var(--chart-accent);opacity:.5"></i>compaction backlog</span><span><i style="background:var(--chart-base)"></i>ops / s</span><span><i style="background:#F0646B"></i>hard write stall</span></div>`;
   const st = R.stall || {};
