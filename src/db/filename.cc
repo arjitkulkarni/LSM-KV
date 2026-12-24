@@ -11,11 +11,10 @@ namespace lsmkv {
 
 namespace {
 
-std::string MakeFileName(const std::string& dbname, uint64_t number,
-                         const char* suffix) {
+std::string MakeFileName(const std::string& dbname, uint64_t number, const char* suffix) {
   char buf[100];
-  std::snprintf(buf, sizeof(buf), "/%06llu.%s",
-                static_cast<unsigned long long>(number), suffix);
+  std::snprintf(buf, sizeof(buf), "/%06llu.%s", static_cast<unsigned long long>(number),
+                suffix);
   return dbname + buf;
 }
 
@@ -25,8 +24,7 @@ bool ConsumeDecimalNumber(std::string* s, uint64_t* val) {
   constexpr uint64_t kMax = ~uint64_t{0};
   uint64_t v = 0;
   size_t i = 0;
-  for (; i < s->size() && std::isdigit(static_cast<unsigned char>((*s)[i]));
-       i++) {
+  for (; i < s->size() && std::isdigit(static_cast<unsigned char>((*s)[i])); i++) {
     const uint64_t digit = static_cast<uint64_t>((*s)[i] - '0');
     if (v > (kMax - digit) / 10) return false;
     v = v * 10 + digit;
@@ -54,9 +52,7 @@ std::string DescriptorFileName(const std::string& dbname, uint64_t number) {
   return dbname + buf;
 }
 
-std::string CurrentFileName(const std::string& dbname) {
-  return dbname + "/CURRENT";
-}
+std::string CurrentFileName(const std::string& dbname) { return dbname + "/CURRENT"; }
 
 std::string LockFileName(const std::string& dbname) { return dbname + "/LOCK"; }
 
@@ -64,16 +60,11 @@ std::string TempFileName(const std::string& dbname, uint64_t number) {
   return MakeFileName(dbname, number, "dbtmp");
 }
 
-std::string InfoLogFileName(const std::string& dbname) {
-  return dbname + "/LOG";
-}
+std::string InfoLogFileName(const std::string& dbname) { return dbname + "/LOG"; }
 
-std::string OldInfoLogFileName(const std::string& dbname) {
-  return dbname + "/LOG.old";
-}
+std::string OldInfoLogFileName(const std::string& dbname) { return dbname + "/LOG.old"; }
 
-bool ParseFileName(const std::string& filename, uint64_t* number,
-                   FileType* type) {
+bool ParseFileName(const std::string& filename, uint64_t* number, FileType* type) {
   std::string rest = filename;
   if (rest == "CURRENT") {
     *number = 0;
@@ -107,8 +98,7 @@ bool ParseFileName(const std::string& filename, uint64_t* number,
   return true;
 }
 
-Status SetCurrentFile(Env* env, const std::string& dbname,
-                      uint64_t descriptor_number) {
+Status SetCurrentFile(Env* env, const std::string& dbname, uint64_t descriptor_number) {
   // Remove the leading "dbname/" and add a newline to the manifest name.
   std::string manifest = DescriptorFileName(dbname, descriptor_number);
   const std::string contents = manifest.substr(dbname.size() + 1) + "\n";

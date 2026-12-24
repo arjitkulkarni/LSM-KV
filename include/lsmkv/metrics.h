@@ -64,8 +64,7 @@ class Counter final : public Metric {
 // Point-in-time value. Either set explicitly or computed at scrape time.
 class Gauge final : public Metric {
  public:
-  Gauge(std::string name, MetricLabels labels,
-        std::function<double()> fn = nullptr);
+  Gauge(std::string name, MetricLabels labels, std::function<double()> fn = nullptr);
   Type type() const override { return Type::kGauge; }
   void Set(double v) { value_.store(v, std::memory_order_relaxed); }
   double Value() const;
@@ -87,9 +86,8 @@ class Histogram final : public Metric {
   static constexpr int kSubBucketBits = 5;
   static constexpr int kSubBuckets = 1 << kSubBucketBits;
   static constexpr int kMaxExponent = 42;  // values are clamped to 2^42 ns
-  static constexpr int kNumBuckets = (kMaxExponent - kSubBucketBits + 1) *
-                                         kSubBuckets +
-                                     kSubBuckets;
+  static constexpr int kNumBuckets =
+      (kMaxExponent - kSubBucketBits + 1) * kSubBuckets + kSubBuckets;
   static constexpr int kStripes = 8;
 
   Histogram(std::string name, MetricLabels labels);
@@ -128,8 +126,7 @@ class MetricHandle {
 
  private:
   friend class MetricsRegistry;
-  MetricHandle(class MetricsRegistry* registry, std::string name,
-               std::string key)
+  MetricHandle(class MetricsRegistry* registry, std::string name, std::string key)
       : registry_(registry), name_(std::move(name)), key_(std::move(key)) {}
   class MetricsRegistry* registry_;
   std::string name_;
@@ -151,15 +148,14 @@ class MetricsRegistry {
   Histogram* GetHistogram(const std::string& name, const std::string& help,
                           const MetricLabels& labels = {});
   [[nodiscard]] std::unique_ptr<MetricHandle> RegisterCallbackGauge(
-      const std::string& name, const std::string& help,
-      const MetricLabels& labels, std::function<double()> fn);
+      const std::string& name, const std::string& help, const MetricLabels& labels,
+      std::function<double()> fn);
 
   // Prometheus text exposition of every registered series.
   std::string ExportPrometheus() const;
 
   // Current value of a counter or gauge series; false if absent.
-  bool GetValue(const std::string& name, const MetricLabels& labels,
-                double* value) const;
+  bool GetValue(const std::string& name, const MetricLabels& labels, double* value) const;
 
  private:
   friend class MetricHandle;
@@ -170,8 +166,7 @@ class MetricsRegistry {
   };
   template <typename T, typename... Args>
   T* GetOrCreate(const std::string& name, const std::string& help,
-                 const MetricLabels& labels, Metric::Type type,
-                 Args&&... args);
+                 const MetricLabels& labels, Metric::Type type, Args&&... args);
   void Unregister(const std::string& name, const std::string& key);
 
   mutable std::mutex mu_;

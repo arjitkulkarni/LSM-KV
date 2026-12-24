@@ -66,8 +66,8 @@ class Block::Iter final : public Iterator {
   bool ParseNextKey();
 
   const Comparator* const comparator_;
-  const char* const data_;      // underlying block contents
-  uint32_t const restarts_;     // offset of restart array (list of fixed32)
+  const char* const data_;   // underlying block contents
+  uint32_t const restarts_;  // offset of restart array (list of fixed32)
   uint32_t const num_restarts_;
 
   uint32_t current_;        // offset of current entry; >= restarts_ if !Valid

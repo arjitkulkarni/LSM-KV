@@ -24,7 +24,7 @@ jobs:
           - compiler: clang
             cxx: clang++-18
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install toolchain
         run: |
           sudo apt-get update
@@ -60,7 +60,7 @@ jobs:
   tsan:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install toolchain
         run: sudo apt-get update && sudo apt-get install -y ninja-build clang-18
       - name: Configure
@@ -85,7 +85,7 @@ jobs:
   format:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: sudo apt-get update && sudo apt-get install -y clang-format-18
       - name: clang-format --dry-run
         run: |
@@ -94,7 +94,7 @@ jobs:
   tidy:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: sudo apt-get update && sudo apt-get install -y ninja-build clang-18 clang-tidy-18
       - name: Configure (compile_commands.json)
         run: cmake -S . -B build -G Ninja -DCMAKE_CXX_COMPILER=clang++-18 -DLSMKV_BUILD_TESTS=OFF
@@ -109,7 +109,7 @@ jobs:
       run:
         shell: msys2 {0}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: msys2/setup-msys2@v2
         with:
           msystem: UCRT64

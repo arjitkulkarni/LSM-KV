@@ -149,7 +149,8 @@ void BenchMemTableScaling(uint64_t total) {
       for (int t = 0; t < threads; t++) {
         ts.emplace_back([&, t] {
           for (uint64_t i = 0; i < per; i++) {
-            const uint64_t k = i * static_cast<uint64_t>(threads) + static_cast<uint64_t>(t);
+            const uint64_t k =
+                i * static_cast<uint64_t>(threads) + static_cast<uint64_t>(t);
             mem->Add(seq.fetch_add(1, std::memory_order_relaxed), kTypeValue,
                      Key16((k * 2654435761ull) % (total * 4)), value);
           }
@@ -189,7 +190,8 @@ void BenchCrcAndBloom() {
   Emit("bloom_build_ns_per_key", Seconds(t0, t1) * 1e9 / n, "ns/key");
   int hits = 0;
   t0 = Clock::now();
-  for (int i = 0; i < n; i++) hits += policy->KeyMayMatch(Key16(static_cast<uint64_t>(i) + n), filter);
+  for (int i = 0; i < n; i++)
+    hits += policy->KeyMayMatch(Key16(static_cast<uint64_t>(i) + n), filter);
   t1 = Clock::now();
   Emit("bloom_probe_ns", Seconds(t0, t1) * 1e9 / n, "ns/probe");
   Emit("bloom_fp_rate_10bits", static_cast<double>(hits) / n, "");
@@ -268,7 +270,8 @@ int main(int argc, char** argv) {
   for (int i = 1; i < argc; i++) {
     if (std::strncmp(argv[i], "--out=", 6) == 0) out = argv[i] + 6;
     if (std::strncmp(argv[i], "--dir=", 6) == 0) dir = argv[i] + 6;
-    if (std::strncmp(argv[i], "--n=", 4) == 0) n = std::strtoull(argv[i] + 4, nullptr, 10);
+    if (std::strncmp(argv[i], "--n=", 4) == 0)
+      n = std::strtoull(argv[i] + 4, nullptr, 10);
   }
   KeepSystemAwake();
   const SystemInfo sys = CollectSystemInfo(argc, argv);

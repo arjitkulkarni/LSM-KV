@@ -10,8 +10,8 @@ namespace {
 
 class DBIter final : public Iterator {
  public:
-  DBIter(const Comparator* cmp, std::unique_ptr<Iterator> iter,
-         SequenceNumber s, std::shared_ptr<const void> pin)
+  DBIter(const Comparator* cmp, std::unique_ptr<Iterator> iter, SequenceNumber s,
+         std::shared_ptr<const void> pin)
       : pin_(std::move(pin)),
         user_comparator_(cmp),
         iter_(std::move(iter)),
@@ -110,8 +110,8 @@ std::unique_ptr<Iterator> NewDBIterator(const Comparator* user_comparator,
                                         std::unique_ptr<Iterator> internal_iter,
                                         SequenceNumber snapshot,
                                         std::shared_ptr<const void> pin) {
-  return std::make_unique<DBIter>(user_comparator, std::move(internal_iter),
-                                  snapshot, std::move(pin));
+  return std::make_unique<DBIter>(user_comparator, std::move(internal_iter), snapshot,
+                                  std::move(pin));
 }
 
 }  // namespace lsmkv

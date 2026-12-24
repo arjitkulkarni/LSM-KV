@@ -31,8 +31,7 @@ struct BuildTableStats {
 // created and meta->file_size is 0. The file is fsync'd and re-opened
 // through the table cache before this returns, so a table is never
 // published in a Version unless it is durable and readable.
-Status BuildTable(const std::string& dbname, Env* env,
-                  const TableOptions& options,
+Status BuildTable(const std::string& dbname, Env* env, const TableOptions& options,
                   const InternalKeyComparator& icmp, TableCache* table_cache,
                   Iterator* iter, FileMetaData* meta, BuildTableStats* stats);
 

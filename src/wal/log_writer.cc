@@ -32,15 +32,15 @@ Status Writer::AddRecord(const Slice& slice) {
       // Switch to a new block, zero-filling the trailer.
       if (leftover > 0) {
         static_assert(kHeaderSize == 7, "trailer literal must match header");
-        s = dest_->Append(Slice("\x00\x00\x00\x00\x00\x00", static_cast<size_t>(leftover)));
+        s = dest_->Append(
+            Slice("\x00\x00\x00\x00\x00\x00", static_cast<size_t>(leftover)));
         if (!s.ok()) return s;
         bytes_written_ += static_cast<uint64_t>(leftover);
       }
       block_offset_ = 0;
     }
 
-    const size_t avail =
-        static_cast<size_t>(kBlockSize - block_offset_ - kHeaderSize);
+    const size_t avail = static_cast<size_t>(kBlockSize - block_offset_ - kHeaderSize);
     const size_t fragment_length = (left < avail) ? left : avail;
 
     RecordType type;
@@ -67,8 +67,7 @@ Status Writer::AddRecord(const Slice& slice) {
   return s;
 }
 
-Status Writer::EmitPhysicalRecord(RecordType t, const char* ptr,
-                                  size_t length) {
+Status Writer::EmitPhysicalRecord(RecordType t, const char* ptr, size_t length) {
   assert(length <= 0xffff);
   assert(block_offset_ + kHeaderSize + static_cast<int>(length) <= kBlockSize);
 

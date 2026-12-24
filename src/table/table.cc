@@ -18,9 +18,8 @@ inline void Bump(Counter* c, uint64_t n = 1) {
 
 Table::~Table() = default;
 
-Status Table::Open(const TableOptions& options,
-                   std::unique_ptr<RandomAccessFile> file, uint64_t size,
-                   std::shared_ptr<Table>* table) {
+Status Table::Open(const TableOptions& options, std::unique_ptr<RandomAccessFile> file,
+                   uint64_t size, std::shared_ptr<Table>* table) {
   table->reset();
   if (size < Footer::kEncodedLength) {
     return Status::Corruption("file is too short to be an sstable");
@@ -56,8 +55,7 @@ Status Table::Open(const TableOptions& options,
   // different policy, the table is still fully readable without it.
   if (footer.filter_handle().size() > 0 && options.filter_policy != nullptr) {
     std::string filter_contents;
-    if (ReadBlock(t->file_.get(), footer.filter_handle(), &filter_contents)
-            .ok()) {
+    if (ReadBlock(t->file_.get(), footer.filter_handle(), &filter_contents).ok()) {
       Slice input(filter_contents);
       Slice name;
       if (GetLengthPrefixedSlice(&input, &name)) {
@@ -131,23 +129,20 @@ Status Table::ReadBlockForDump(const Slice& index_value,
 
 std::unique_ptr<Iterator> Table::NewIterator(const ReadOptions& options) const {
   std::shared_ptr<const Table> self = shared_from_this();
-  auto block_function =
-      [self, options](const Slice& index_value) -> std::unique_ptr<Iterator> {
+  auto block_function = [self,
+                         options](const Slice& index_value) -> std::unique_ptr<Iterator> {
     Status s;
-    std::shared_ptr<const Block> block =
-        self->ReadDataBlock(options, index_value, &s);
+    std::shared_ptr<const Block> block = self->ReadDataBlock(options, index_value, &s);
     if (!s.ok()) return NewErrorIterator(s);
     return NewBlockIterator(std::move(block), self->options_.comparator);
   };
-  return NewTwoLevelIterator(
-      NewBlockIterator(index_block_, options_.comparator),
-      std::move(block_function));
+  return NewTwoLevelIterator(NewBlockIterator(index_block_, options_.comparator),
+                             std::move(block_function));
 }
 
 Status Table::InternalGet(
     const ReadOptions& options, const Slice& key,
-    const std::function<void(const Slice&, const Slice&)>& handle_result)
-    const {
+    const std::function<void(const Slice&, const Slice&)>& handle_result) const {
   // 1. Bloom filter: most lookups for absent keys stop here, without I/O.
   if (!filter_data_.empty() && options_.filter_policy != nullptr) {
     Bump(options_.counters.bloom_checks);
@@ -167,8 +162,7 @@ Status Table::InternalGet(
   // 3. Fetch that block (cache, else one positional read + CRC check) and
   //    binary search it.
   Status s;
-  std::shared_ptr<const Block> block =
-      ReadDataBlock(options, index_iter.value(), &s);
+  std::shared_ptr<const Block> block = ReadDataBlock(options, index_iter.value(), &s);
   if (!s.ok()) return s;
   Block::Iter block_iter(block.get(), options_.comparator);
   block_iter.Seek(key);

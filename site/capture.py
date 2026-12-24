@@ -131,7 +131,7 @@ def main() -> int:
         # Source, verbatim.
         a["api"] = {"cmd": "include/lsmkv/db.h",
                     "text": source_excerpt("include/lsmkv/db.h", r"^class DB \{", r"^\};", 70)}
-        a["handoff"] = {"cmd": "src/db/db_impl.cc — the Day-10 fix",
+        a["handoff"] = {"cmd": "src/db/db_impl.cc — the commit-queue hand-off",
                         "text": source_excerpt("src/db/db_impl.cc", r"^void DBImpl::SetWriterState",
                                                r"^  w->blocked = false;", 60) + "\n}"}
         a["recovery"] = {"cmd": "src/db/db_impl.cc — torn tail vs. corruption",
@@ -144,7 +144,7 @@ def main() -> int:
                                                 r"^\}", 40)}
         a["locks"] = {"cmd": "src/db/db_impl.h — the lock hierarchy",
                       "text": source_excerpt("src/db/db_impl.h", r"^// Locks, in acquisition order",
-                                             r"^// no lock held\.", 40)}
+                                             r"with no lock held\.", 50)}
 
         out = ROOT / "site" / "data" / "artifacts.json"
         out.parent.mkdir(parents=True, exist_ok=True)

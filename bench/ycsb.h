@@ -101,8 +101,7 @@ class LatestChooser final : public KeyChooser {
   ZipfianGenerator zipf_;
 };
 
-std::unique_ptr<KeyChooser> MakeChooser(const std::string& distribution,
-                                        uint64_t records,
+std::unique_ptr<KeyChooser> MakeChooser(const std::string& distribution, uint64_t records,
                                         const std::atomic<uint64_t>* inserted);
 
 }  // namespace lsmkv::bench

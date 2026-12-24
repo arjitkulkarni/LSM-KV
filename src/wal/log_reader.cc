@@ -55,8 +55,7 @@ bool Reader::ReadRecord(Slice* record, std::string* scratch) {
 
       case kMiddleType:
         if (!in_fragmented_record) {
-          ReportCorruption(fragment.size(),
-                           "missing start of fragmented record (1)");
+          ReportCorruption(fragment.size(), "missing start of fragmented record (1)");
         } else {
           scratch->append(fragment.data(), fragment.size());
         }
@@ -64,8 +63,7 @@ bool Reader::ReadRecord(Slice* record, std::string* scratch) {
 
       case kLastType:
         if (!in_fragmented_record) {
-          ReportCorruption(fragment.size(),
-                           "missing start of fragmented record (2)");
+          ReportCorruption(fragment.size(), "missing start of fragmented record (2)");
         } else {
           scratch->append(fragment.data(), fragment.size());
           *record = Slice(*scratch);
@@ -93,9 +91,8 @@ bool Reader::ReadRecord(Slice* record, std::string* scratch) {
         break;
 
       default:
-        ReportCorruption(
-            fragment.size() + (in_fragmented_record ? scratch->size() : 0),
-            "unknown record type");
+        ReportCorruption(fragment.size() + (in_fragmented_record ? scratch->size() : 0),
+                         "unknown record type");
         in_fragmented_record = false;
         scratch->clear();
         break;

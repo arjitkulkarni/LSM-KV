@@ -34,9 +34,7 @@ class Arena {
   char* AllocateAligned(size_t bytes);
 
   // Total bytes reserved from the system, including slack and bookkeeping.
-  size_t MemoryUsage() const {
-    return memory_usage_.load(std::memory_order_relaxed);
-  }
+  size_t MemoryUsage() const { return memory_usage_.load(std::memory_order_relaxed); }
 
  private:
   static constexpr size_t kBlockSize = 4096;

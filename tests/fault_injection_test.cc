@@ -2,14 +2,13 @@
 //
 // Power loss and fsync failure, simulated with FaultInjectionEnv.
 
-#include "util/fault_injection_env.h"
+#include <map>
 
 #include <gtest/gtest.h>
 
-#include <map>
-
 #include "lsmkv/db.h"
 #include "test_util.h"
+#include "util/fault_injection_env.h"
 #include "util/random.h"
 
 namespace lsmkv {

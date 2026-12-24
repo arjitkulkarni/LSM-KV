@@ -2,9 +2,9 @@
 
 #include "util/coding.h"
 
-#include <gtest/gtest.h>
-
 #include <vector>
+
+#include <gtest/gtest.h>
 
 namespace lsmkv {
 
@@ -91,8 +91,7 @@ TEST(CodingTest, Varint64RoundTrip) {
 TEST(CodingTest, Varint32Overflow) {
   uint32_t result;
   const std::string input("\x81\x82\x83\x84\x85\x11");
-  EXPECT_EQ(nullptr,
-            GetVarint32Ptr(input.data(), input.data() + input.size(), &result));
+  EXPECT_EQ(nullptr, GetVarint32Ptr(input.data(), input.data() + input.size(), &result));
 }
 
 TEST(CodingTest, Varint32Truncation) {

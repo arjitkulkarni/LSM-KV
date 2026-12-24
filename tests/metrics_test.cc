@@ -2,10 +2,10 @@
 
 #include "lsmkv/metrics.h"
 
-#include <gtest/gtest.h>
-
 #include <sstream>
 #include <thread>
+
+#include <gtest/gtest.h>
 
 #include "server/metrics_http_server.h"
 
@@ -29,8 +29,8 @@ TEST(MetricsTest, PrometheusExpositionFormat) {
   r.GetCounter("lsmkv_ops_total", "Operations by type", {{"op", "put"}})->Inc(7);
   r.GetGauge("lsmkv_memtable_bytes", "Memtable size")->Set(1024);
   Histogram* h = r.GetHistogram("lsmkv_latency_seconds", "Latency");
-  h->Record(1500);      // 1.5 us
-  h->Record(3000000);   // 3 ms
+  h->Record(1500);     // 1.5 us
+  h->Record(3000000);  // 3 ms
   const std::string text = r.ExportPrometheus();
 
   EXPECT_NE(std::string::npos, text.find("# HELP lsmkv_ops_total Operations by type\n"));
@@ -38,7 +38,8 @@ TEST(MetricsTest, PrometheusExpositionFormat) {
   EXPECT_NE(std::string::npos, text.find("lsmkv_ops_total{op=\"put\"} 7\n"));
   EXPECT_NE(std::string::npos, text.find("# TYPE lsmkv_memtable_bytes gauge\n"));
   EXPECT_NE(std::string::npos, text.find("# TYPE lsmkv_latency_seconds histogram\n"));
-  EXPECT_NE(std::string::npos, text.find("lsmkv_latency_seconds_bucket{le=\"+Inf\"} 2\n"));
+  EXPECT_NE(std::string::npos,
+            text.find("lsmkv_latency_seconds_bucket{le=\"+Inf\"} 2\n"));
   EXPECT_NE(std::string::npos, text.find("lsmkv_latency_seconds_count 2\n"));
 
   // Histogram buckets must be cumulative (non-decreasing).
@@ -94,8 +95,8 @@ TEST(MetricsTest, CountersAreThreadSafe) {
 
 TEST(MetricsHttpServerTest, StartsOnAnEphemeralPortAndStops) {
   std::unique_ptr<MetricsHttpServer> server;
-  Status s = MetricsHttpServer::Start("127.0.0.1", 0, [] { return std::string("x 1\n"); },
-                                      &server);
+  Status s = MetricsHttpServer::Start(
+      "127.0.0.1", 0, [] { return std::string("x 1\n"); }, &server);
   ASSERT_TRUE(s.ok()) << s.ToString();
   EXPECT_GT(server->port(), 0);
   server.reset();  // must join promptly

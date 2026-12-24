@@ -4,14 +4,15 @@
 // compactions run underneath. This is the test ThreadSanitizer must keep
 // clean (see .github/workflows/ci.yml).
 
-#include <gtest/gtest.h>
-
 #include <atomic>
 #include <thread>
 #include <vector>
 
+#include <gtest/gtest.h>
+
 #include "lsmkv/db.h"
 #include "lsmkv/metrics.h"
+#include "lsmkv/write_batch.h"
 #include "test_util.h"
 #include "util/random.h"
 
@@ -28,8 +29,7 @@ std::string MakeValue(int thread, uint64_t key, uint64_t counter) {
   return v;
 }
 
-bool ParseValue(const std::string& v, int* thread, uint64_t* key,
-                uint64_t* counter) {
+bool ParseValue(const std::string& v, int* thread, uint64_t* key, uint64_t* counter) {
   unsigned long long k = 0;
   unsigned long long c = 0;
   if (std::sscanf(v.c_str(), "%d.%llu.%llu|", thread, &k, &c) != 3) return false;
@@ -83,8 +83,8 @@ TEST_P(DBConcurrencyTest, WritersReadersAndScannersAgree) {
         const int w = static_cast<int>(rnd.Uniform(kWriters));
         const uint64_t k = rnd.Uniform(kKeysPerWriter);
         std::string v;
-        Status s = db->Get(ReadOptions(),
-                           test::Key(static_cast<uint64_t>(w) * 1000000 + k), &v);
+        Status s =
+            db->Get(ReadOptions(), test::Key(static_cast<uint64_t>(w) * 1000000 + k), &v);
         if (s.ok()) {
           int tw;
           uint64_t tk;
@@ -125,12 +125,111 @@ TEST_P(DBConcurrencyTest, WritersReadersAndScannersAgree) {
       const uint64_t c = last[static_cast<size_t>(w)][k];
       if (c == 0) continue;
       std::string v;
-      ASSERT_TRUE(db->Get(ReadOptions(),
-                          test::Key(static_cast<uint64_t>(w) * 1000000 + k), &v)
-                      .ok());
+      ASSERT_TRUE(
+          db->Get(ReadOptions(), test::Key(static_cast<uint64_t>(w) * 1000000 + k), &v)
+              .ok());
       EXPECT_EQ(MakeValue(w, k, c), v);
     }
   }
+}
+
+// Every writer only ever writes its keys together, in one WriteBatch, with
+// the same value. So a point-in-time iterator must see all of a writer's keys,
+// with equal values, and must return exactly the same data on a second scan.
+// Batches insert into the memtable in parallel after the group's WAL append,
+// so this fails if a sequence number becomes visible before its inserts land.
+TEST_P(DBConcurrencyTest, IteratorsNeverSeePartOfABatch) {
+  test::TempDir dir("db_batch_visibility");
+  Options options;
+  options.memtable_shards = GetParam();
+  options.write_buffer_size = 64 << 10;  // race memtable switches and flushes too
+  auto db = test::OpenOrDie(options, dir.path());
+
+  constexpr int kWriters = 8;
+  constexpr int kScanners = 4;
+  constexpr int kKeysPerBatch = 4;
+  constexpr int kScansPerThread = 1500;
+  const auto write = [&db](int w, uint64_t counter) {
+    WriteBatch batch;
+    for (int k = 0; k < kKeysPerBatch; k++) {
+      batch.Put(std::to_string(k) + "/" + std::to_string(w), std::to_string(counter));
+    }
+    return db->Write(WriteOptions(), &batch).ok();
+  };
+  for (int w = 0; w < kWriters; w++) ASSERT_TRUE(write(w, 0));
+
+  std::atomic<bool> stop{false};
+  std::atomic<int> write_errors{0};
+  std::atomic<int> torn_batches{0};
+  std::atomic<int> unstable_views{0};
+  std::vector<std::thread> writers;
+  std::vector<std::thread> scanners;
+  for (int w = 0; w < kWriters; w++) {
+    writers.emplace_back([&, w] {
+      for (uint64_t c = 1; !stop.load(); c++) {
+        if (!write(w, c)) write_errors++;
+      }
+    });
+  }
+  for (int r = 0; r < kScanners; r++) {
+    scanners.emplace_back([&] {
+      for (int i = 0; i < kScansPerThread; i++) {
+        auto it = db->NewIterator(ReadOptions());
+        const auto scan = [&it] {
+          std::vector<std::string> values;
+          for (it->SeekToFirst(); it->Valid(); it->Next()) {
+            values.push_back(it->value().ToString());
+          }
+          return values;
+        };
+        const std::vector<std::string> first = scan();
+        if (first != scan()) unstable_views++;
+        // Keys sort as <k>/<w>: values[k * kWriters + w].
+        bool torn = first.size() != static_cast<size_t>(kWriters * kKeysPerBatch);
+        for (size_t v = kWriters; !torn && v < first.size(); v++) {
+          torn = first[v] != first[v % kWriters];
+        }
+        if (torn) torn_batches++;
+      }
+    });
+  }
+  for (auto& t : scanners) t.join();
+  stop.store(true);
+  for (auto& t : writers) t.join();
+  EXPECT_EQ(0, write_errors.load());
+  EXPECT_EQ(0, torn_batches.load());
+  EXPECT_EQ(0, unstable_views.load());
+}
+
+// Read-your-writes: once Put returns, the writing thread must see the value
+// through both Get and a new iterator, even while other groups are in flight.
+TEST_P(DBConcurrencyTest, AckedWritesAreImmediatelyVisible) {
+  test::TempDir dir("db_read_your_writes");
+  Options options;
+  options.memtable_shards = GetParam();
+  options.write_buffer_size = 64 << 10;
+  auto db = test::OpenOrDie(options, dir.path());
+
+  std::atomic<int> errors{0};
+  std::vector<std::thread> threads;
+  for (int w = 0; w < 8; w++) {
+    threads.emplace_back([&, w] {
+      const std::string key = test::Key(static_cast<uint64_t>(w));
+      for (int c = 0; c < 3000; c++) {
+        const std::string value = std::to_string(c);
+        if (!db->Put(WriteOptions(), key, value).ok()) errors++;
+        std::string got;
+        if (!db->Get(ReadOptions(), key, &got).ok() || got != value) errors++;
+        auto it = db->NewIterator(ReadOptions());
+        it->Seek(key);
+        if (!it->Valid() || it->key() != Slice(key) || it->value() != Slice(value)) {
+          errors++;
+        }
+      }
+    });
+  }
+  for (auto& t : threads) t.join();
+  EXPECT_EQ(0, errors.load());
 }
 
 INSTANTIATE_TEST_SUITE_P(Shards, DBConcurrencyTest, ::testing::Values(1, 8));
@@ -150,7 +249,8 @@ TEST(GroupCommitTest, ConcurrentSyncWritersShareFsyncs) {
       WriteOptions sync;
       sync.sync = true;
       for (int i = 0; i < kPerThread; i++) {
-        ASSERT_TRUE(db->Put(sync, test::Key(static_cast<uint64_t>(t) * 100000 + i), "v").ok());
+        ASSERT_TRUE(
+            db->Put(sync, test::Key(static_cast<uint64_t>(t) * 100000 + i), "v").ok());
       }
     });
   }

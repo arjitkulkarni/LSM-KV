@@ -70,9 +70,7 @@ inline bool operator==(const Slice& a, const Slice& b) noexcept {
          (a.size() == 0 || std::memcmp(a.data(), b.data(), a.size()) == 0);
 }
 
-inline bool operator!=(const Slice& a, const Slice& b) noexcept {
-  return !(a == b);
-}
+inline bool operator!=(const Slice& a, const Slice& b) noexcept { return !(a == b); }
 
 inline int Slice::compare(const Slice& b) const noexcept {
   const size_t min_len = (size_ < b.size_) ? size_ : b.size_;

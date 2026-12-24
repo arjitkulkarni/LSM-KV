@@ -43,14 +43,12 @@ std::string OldInfoLogFileName(const std::string& dbname);
 
 // If `filename` is a file this engine created, stores its type and number
 // and returns true.
-bool ParseFileName(const std::string& filename, uint64_t* number,
-                   FileType* type);
+bool ParseFileName(const std::string& filename, uint64_t* number, FileType* type);
 
 // Atomically points CURRENT at MANIFEST-<descriptor_number>: write a temp
 // file, fsync it, rename it over CURRENT, fsync the directory. A crash at
 // any point leaves either the old or the new CURRENT, never a torn one.
-Status SetCurrentFile(Env* env, const std::string& dbname,
-                      uint64_t descriptor_number);
+Status SetCurrentFile(Env* env, const std::string& dbname, uint64_t descriptor_number);
 
 }  // namespace lsmkv
 

@@ -27,13 +27,12 @@ class TableCache {
   TableCache& operator=(const TableCache&) = delete;
 
   // Iterator over file `file_number` (of length `file_size`).
-  std::unique_ptr<Iterator> NewIterator(const ReadOptions& options,
-                                        uint64_t file_number,
+  std::unique_ptr<Iterator> NewIterator(const ReadOptions& options, uint64_t file_number,
                                         uint64_t file_size);
 
   // Point lookup in one file (see Table::InternalGet).
-  Status Get(const ReadOptions& options, uint64_t file_number,
-             uint64_t file_size, const Slice& internal_key,
+  Status Get(const ReadOptions& options, uint64_t file_number, uint64_t file_size,
+             const Slice& internal_key,
              const std::function<void(const Slice&, const Slice&)>& handle);
 
   // Opens (or finds) the table. Used after writing a table to verify that

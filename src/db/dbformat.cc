@@ -43,8 +43,8 @@ bool ParseInternalKey(const Slice& internal_key, ParsedInternalKey* result) {
 }
 
 std::string ParsedInternalKey::DebugString() const {
-  return "'" + EscapeForDebug(user_key) + "' @ " + std::to_string(sequence) +
-         " : " + (type == kTypeValue ? "val" : "del");
+  return "'" + EscapeForDebug(user_key) + "' @ " + std::to_string(sequence) + " : " +
+         (type == kTypeValue ? "val" : "del");
 }
 
 std::string InternalKey::DebugString() const {
@@ -53,9 +53,7 @@ std::string InternalKey::DebugString() const {
   return "(bad)" + EscapeForDebug(rep_);
 }
 
-const char* InternalKeyComparator::Name() const {
-  return "lsmkv.InternalKeyComparator";
-}
+const char* InternalKeyComparator::Name() const { return "lsmkv.InternalKeyComparator"; }
 
 int InternalKeyComparator::Compare(const Slice& akey, const Slice& bkey) const {
   int r = user_comparator_->Compare(ExtractUserKey(akey), ExtractUserKey(bkey));
@@ -79,10 +77,8 @@ void InternalKeyComparator::FindShortestSeparator(std::string* start,
   const Slice user_limit = ExtractUserKey(limit);
   std::string tmp(user_start.data(), user_start.size());
   user_comparator_->FindShortestSeparator(&tmp, user_limit);
-  if (tmp.size() < user_start.size() &&
-      user_comparator_->Compare(user_start, tmp) < 0) {
-    PutFixed64(&tmp,
-               PackSequenceAndType(kMaxSequenceNumber, kValueTypeForSeek));
+  if (tmp.size() < user_start.size() && user_comparator_->Compare(user_start, tmp) < 0) {
+    PutFixed64(&tmp, PackSequenceAndType(kMaxSequenceNumber, kValueTypeForSeek));
     *start = std::move(tmp);
   }
 }
@@ -91,10 +87,8 @@ void InternalKeyComparator::FindShortSuccessor(std::string* key) const {
   const Slice user_key = ExtractUserKey(*key);
   std::string tmp(user_key.data(), user_key.size());
   user_comparator_->FindShortSuccessor(&tmp);
-  if (tmp.size() < user_key.size() &&
-      user_comparator_->Compare(user_key, tmp) < 0) {
-    PutFixed64(&tmp,
-               PackSequenceAndType(kMaxSequenceNumber, kValueTypeForSeek));
+  if (tmp.size() < user_key.size() && user_comparator_->Compare(user_key, tmp) < 0) {
+    PutFixed64(&tmp, PackSequenceAndType(kMaxSequenceNumber, kValueTypeForSeek));
     *key = std::move(tmp);
   }
 }
@@ -109,8 +103,7 @@ void InternalFilterPolicy::CreateFilter(const Slice* keys, int n,
   user_policy_->CreateFilter(user_keys.data(), n, dst);
 }
 
-bool InternalFilterPolicy::KeyMayMatch(const Slice& key,
-                                       const Slice& filter) const {
+bool InternalFilterPolicy::KeyMayMatch(const Slice& key, const Slice& filter) const {
   return user_policy_->KeyMayMatch(ExtractUserKey(key), filter);
 }
 

@@ -2,11 +2,11 @@
 
 #include "util/histogram.h"
 
-#include <gtest/gtest.h>
-
 #include <algorithm>
 #include <cmath>
 #include <vector>
+
+#include <gtest/gtest.h>
 
 #include "lsmkv/metrics.h"
 #include "util/random.h"

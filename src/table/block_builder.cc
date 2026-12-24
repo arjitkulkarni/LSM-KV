@@ -25,8 +25,7 @@ void BlockBuilder::Reset() {
 }
 
 size_t BlockBuilder::CurrentSizeEstimate() const {
-  return buffer_.size() + restarts_.size() * sizeof(uint32_t) +
-         sizeof(uint32_t);
+  return buffer_.size() + restarts_.size() * sizeof(uint32_t) + sizeof(uint32_t);
 }
 
 Slice BlockBuilder::Finish() {
@@ -40,6 +39,7 @@ void BlockBuilder::Add(const Slice& key, const Slice& value) {
   assert(!finished_);
   assert(counter_ <= restart_interval_);
   assert(buffer_.empty() || comparator_->Compare(key, Slice(last_key_)) > 0);
+  (void)comparator_;  // only read by the assert above, which NDEBUG removes
 
   size_t shared = 0;
   if (counter_ < restart_interval_) {

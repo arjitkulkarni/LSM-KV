@@ -38,8 +38,7 @@ class RandomAccessFile {
   RandomAccessFile& operator=(const RandomAccessFile&) = delete;
   virtual ~RandomAccessFile();
 
-  virtual Status Read(uint64_t offset, size_t n, Slice* result,
-                      char* scratch) const = 0;
+  virtual Status Read(uint64_t offset, size_t n, Slice* result, char* scratch) const = 0;
 };
 
 // Append-only writer. The durability ladder is explicit:
@@ -83,8 +82,8 @@ class Env {
 
   virtual Status NewSequentialFile(const std::string& fname,
                                    std::unique_ptr<SequentialFile>* result) = 0;
-  virtual Status NewRandomAccessFile(
-      const std::string& fname, std::unique_ptr<RandomAccessFile>* result) = 0;
+  virtual Status NewRandomAccessFile(const std::string& fname,
+                                     std::unique_ptr<RandomAccessFile>* result) = 0;
   // Creates or truncates.
   virtual Status NewWritableFile(const std::string& fname,
                                  std::unique_ptr<WritableFile>* result) = 0;
@@ -101,15 +100,13 @@ class Env {
   virtual Status RemoveDir(const std::string& dirname) = 0;
   virtual Status GetFileSize(const std::string& fname, uint64_t* size) = 0;
   // Atomically replaces `target` if it exists.
-  virtual Status RenameFile(const std::string& src,
-                            const std::string& target) = 0;
+  virtual Status RenameFile(const std::string& src, const std::string& target) = 0;
   virtual Status TruncateFile(const std::string& fname, uint64_t size) = 0;
   // Makes directory entries (creates/renames) durable. No-op where the
   // filesystem journals metadata synchronously.
   virtual Status SyncDir(const std::string& dirname) = 0;
 
-  virtual Status LockFile(const std::string& fname,
-                          std::unique_ptr<FileLock>* lock) = 0;
+  virtual Status LockFile(const std::string& fname, std::unique_ptr<FileLock>* lock) = 0;
 
   virtual uint64_t NowMicros() = 0;
   virtual uint64_t NowNanos() = 0;
@@ -141,22 +138,13 @@ class EnvWrapper : public Env {
                            std::unique_ptr<WritableFile>* r) override {
     return target_->NewAppendableFile(f, r);
   }
-  bool FileExists(const std::string& f) override {
-    return target_->FileExists(f);
-  }
-  Status GetChildren(const std::string& d,
-                     std::vector<std::string>* r) override {
+  bool FileExists(const std::string& f) override { return target_->FileExists(f); }
+  Status GetChildren(const std::string& d, std::vector<std::string>* r) override {
     return target_->GetChildren(d, r);
   }
-  Status RemoveFile(const std::string& f) override {
-    return target_->RemoveFile(f);
-  }
-  Status CreateDir(const std::string& d) override {
-    return target_->CreateDir(d);
-  }
-  Status RemoveDir(const std::string& d) override {
-    return target_->RemoveDir(d);
-  }
+  Status RemoveFile(const std::string& f) override { return target_->RemoveFile(f); }
+  Status CreateDir(const std::string& d) override { return target_->CreateDir(d); }
+  Status RemoveDir(const std::string& d) override { return target_->RemoveDir(d); }
   Status GetFileSize(const std::string& f, uint64_t* s) override {
     return target_->GetFileSize(f, s);
   }
@@ -167,15 +155,12 @@ class EnvWrapper : public Env {
     return target_->TruncateFile(f, size);
   }
   Status SyncDir(const std::string& d) override { return target_->SyncDir(d); }
-  Status LockFile(const std::string& f,
-                  std::unique_ptr<FileLock>* l) override {
+  Status LockFile(const std::string& f, std::unique_ptr<FileLock>* l) override {
     return target_->LockFile(f, l);
   }
   uint64_t NowMicros() override { return target_->NowMicros(); }
   uint64_t NowNanos() override { return target_->NowNanos(); }
-  void SleepForMicroseconds(int m) override {
-    target_->SleepForMicroseconds(m);
-  }
+  void SleepForMicroseconds(int m) override { target_->SleepForMicroseconds(m); }
 
  private:
   Env* const target_;

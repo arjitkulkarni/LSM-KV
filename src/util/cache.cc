@@ -8,6 +8,8 @@
 // the map's key is a string_view into the node's own key bytes, so each
 // entry costs exactly one heap allocation.
 
+#include "lsmkv/cache.h"
+
 #include <algorithm>
 #include <atomic>
 #include <mutex>
@@ -16,7 +18,6 @@
 #include <unordered_map>
 #include <vector>
 
-#include "lsmkv/cache.h"
 #include "util/hash.h"
 
 namespace lsmkv {
@@ -160,8 +161,7 @@ class ShardedLRUCache final : public Cache {
     for (auto& s : shards_) s.SetCapacity(per_shard);
   }
 
-  void Insert(const Slice& key, std::shared_ptr<void> value,
-              size_t charge) override {
+  void Insert(const Slice& key, std::shared_ptr<void> value, size_t charge) override {
     // Destroy evicted values after the shard lock is released: freeing a
     // 4 KB block (or closing a table file) under the lock would lengthen
     // the critical section for every other reader of the shard.

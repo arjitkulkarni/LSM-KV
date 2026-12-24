@@ -33,8 +33,7 @@ inline int LogLinearBucket(uint64_t v) {
   if (v > kClamp) v = kClamp;
   const int msb = HighestBit(v);
   const int shift = msb - kBits;
-  return (shift + 1) * static_cast<int>(kSub) +
-         static_cast<int>((v >> shift) - kSub);
+  return (shift + 1) * static_cast<int>(kSub) + static_cast<int>((v >> shift) - kSub);
 }
 
 template <int kBits>

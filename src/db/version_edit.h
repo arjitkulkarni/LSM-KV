@@ -56,8 +56,8 @@ class VersionEdit {
     compact_pointers_.emplace_back(level, key);
   }
 
-  void AddFile(int level, uint64_t file, uint64_t file_size,
-               const InternalKey& smallest, const InternalKey& largest) {
+  void AddFile(int level, uint64_t file, uint64_t file_size, const InternalKey& smallest,
+               const InternalKey& largest) {
     FileMetaData f;
     f.number = file;
     f.file_size = file_size;

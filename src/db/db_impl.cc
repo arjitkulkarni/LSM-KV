@@ -29,8 +29,7 @@ namespace lsmkv {
 
 DB::~DB() = default;
 
-Status DB::Put(const WriteOptions& options, const Slice& key,
-               const Slice& value) {
+Status DB::Put(const WriteOptions& options, const Slice& key, const Slice& value) {
   WriteBatch batch;
   batch.Put(key, value);
   return Write(options, &batch);
@@ -62,6 +61,10 @@ struct DBImpl::Writer {
   // mu_. Raw pointer is safe: the memtable cannot be switched (let alone
   // freed) until pending_inserts_ drains, which includes this writer.
   MemTable* mem = nullptr;
+  // Set with `status`. `group` is only valid until this writer's insert is
+  // counted: whoever publishes the group then frees it.
+  CommitGroup* group = nullptr;
+  SequenceNumber group_last_sequence = 0;
   std::condition_variable cv;
 };
 
@@ -149,12 +152,9 @@ Options SanitizeOptions(const std::string& dbname, const Options& src) {
     // Keep the previous run's log around for post-mortems.
     (void)result.env->CreateDir(dbname);
     if (result.env->FileExists(InfoLogFileName(dbname))) {
-      (void)result.env->RenameFile(InfoLogFileName(dbname),
-                                   OldInfoLogFileName(dbname));
+      (void)result.env->RenameFile(InfoLogFileName(dbname), OldInfoLogFileName(dbname));
     }
-    if (!NewJsonFileLogger(result.env, InfoLogFileName(dbname),
-                           &result.info_log)
-             .ok()) {
+    if (!NewJsonFileLogger(result.env, InfoLogFileName(dbname), &result.info_log).ok()) {
       result.info_log = NewNullLogger();
     }
   }
@@ -165,9 +165,8 @@ Options SanitizeOptions(const std::string& dbname, const Options& src) {
 
 DBImpl::DBImpl(const Options& raw_options, const std::string& dbname)
     : env_(raw_options.env != nullptr ? raw_options.env : Env::Default()),
-      internal_comparator_(raw_options.comparator != nullptr
-                               ? raw_options.comparator
-                               : BytewiseComparator()),
+      internal_comparator_(raw_options.comparator != nullptr ? raw_options.comparator
+                                                             : BytewiseComparator()),
       options_(SanitizeOptions(dbname, raw_options)),
       dbname_(dbname),
       logger_(options_.info_log),
@@ -210,45 +209,45 @@ void DBImpl::SetupMetrics() {
   m_.deletes = r.GetCounter("lsmkv_ops_total", ops_help, {{"op", "delete"}});
   m_.gets = r.GetCounter("lsmkv_ops_total", ops_help, {{"op", "get"}});
   m_.iterators = r.GetCounter("lsmkv_ops_total", ops_help, {{"op", "scan"}});
-  m_.get_misses = r.GetCounter("lsmkv_get_misses_total",
-                               "Point lookups that found nothing");
-  m_.write_latency = r.GetHistogram("lsmkv_op_latency_seconds",
-                                    "Operation latency", {{"op", "write"}});
-  m_.get_latency = r.GetHistogram("lsmkv_op_latency_seconds",
-                                  "Operation latency", {{"op", "get"}});
+  m_.get_misses =
+      r.GetCounter("lsmkv_get_misses_total", "Point lookups that found nothing");
+  m_.write_latency =
+      r.GetHistogram("lsmkv_op_latency_seconds", "Operation latency", {{"op", "write"}});
+  m_.get_latency =
+      r.GetHistogram("lsmkv_op_latency_seconds", "Operation latency", {{"op", "get"}});
   m_.write_groups = r.GetCounter("lsmkv_wal_group_commits_total",
                                  "WAL records written (one per commit group)");
-  m_.write_group_writers = r.GetCounter(
-      "lsmkv_wal_group_commit_writers_total",
-      "Writers committed; / group commits = mean group size");
+  m_.write_group_writers =
+      r.GetCounter("lsmkv_wal_group_commit_writers_total",
+                   "Writers committed; / group commits = mean group size");
   m_.write_queue_wait = r.GetHistogram(
       "lsmkv_write_queue_wait_seconds",
       "Time a writer waits in the commit queue before its group is committed");
   m_.wal_append = r.GetHistogram("lsmkv_wal_append_seconds",
                                  "Leader's WAL append for one group (excl. fsync)");
   const char* fsync_help = "fsync latency by file type";
-  m_.fsync_wal_seal = r.GetHistogram("lsmkv_fsync_seconds", fsync_help, {{"file", "wal_seal"}});
+  m_.fsync_wal_seal =
+      r.GetHistogram("lsmkv_fsync_seconds", fsync_help, {{"file", "wal_seal"}});
   m_.fsync_sst = r.GetHistogram("lsmkv_fsync_seconds", fsync_help, {{"file", "sst"}});
-  m_.fsync_manifest = r.GetHistogram("lsmkv_fsync_seconds", fsync_help, {{"file", "manifest"}});
+  m_.fsync_manifest =
+      r.GetHistogram("lsmkv_fsync_seconds", fsync_help, {{"file", "manifest"}});
   m_.memtable_switch = r.GetHistogram(
       "lsmkv_memtable_switch_seconds",
       "Memtable+WAL switch, during which every writer waits (incl. WAL seal fsync)");
   m_.wal_bytes = r.GetCounter("lsmkv_wal_bytes_written_total",
                               "Bytes appended to the write-ahead log");
   m_.wal_syncs = r.GetCounter("lsmkv_wal_syncs_total", "WAL fsync calls");
-  m_.wal_sync_latency =
-      r.GetHistogram("lsmkv_wal_fsync_seconds", "WAL fsync latency");
+  m_.wal_sync_latency = r.GetHistogram("lsmkv_wal_fsync_seconds", "WAL fsync latency");
   m_.user_bytes = r.GetCounter("lsmkv_user_bytes_written_total",
                                "Key+value bytes submitted by clients");
   m_.flushes = r.GetCounter("lsmkv_flushes_total", "Memtable flushes");
   m_.flush_bytes = r.GetCounter("lsmkv_flush_bytes_written_total",
                                 "Bytes written by memtable flushes (L0)");
-  m_.flush_latency =
-      r.GetHistogram("lsmkv_flush_seconds", "Memtable flush duration");
-  m_.compactions = r.GetCounter("lsmkv_compactions_total",
-                                "Compactions that rewrote data");
-  m_.trivial_moves = r.GetCounter("lsmkv_trivial_moves_total",
-                                  "Compactions done by moving a file down");
+  m_.flush_latency = r.GetHistogram("lsmkv_flush_seconds", "Memtable flush duration");
+  m_.compactions =
+      r.GetCounter("lsmkv_compactions_total", "Compactions that rewrote data");
+  m_.trivial_moves =
+      r.GetCounter("lsmkv_trivial_moves_total", "Compactions done by moving a file down");
   m_.compaction_latency =
       r.GetHistogram("lsmkv_compaction_seconds", "Compaction duration");
   for (int level = 0; level < config::kNumLevels; level++) {
@@ -261,44 +260,42 @@ void DBImpl::SetupMetrics() {
                      "Bytes written by compaction, by output level", l);
   }
   const char* stall_help = "Write stalls by cause";
-  m_.stalls_memtable = r.GetCounter("lsmkv_write_stalls_total", stall_help,
-                                    {{"reason", "memtable_full"}});
-  m_.stalls_l0_stop = r.GetCounter("lsmkv_write_stalls_total", stall_help,
-                                   {{"reason", "l0_stop"}});
-  m_.stalls_l0_slowdown = r.GetCounter("lsmkv_write_stalls_total", stall_help,
-                                       {{"reason", "l0_slowdown"}});
+  m_.stalls_memtable =
+      r.GetCounter("lsmkv_write_stalls_total", stall_help, {{"reason", "memtable_full"}});
+  m_.stalls_l0_stop =
+      r.GetCounter("lsmkv_write_stalls_total", stall_help, {{"reason", "l0_stop"}});
+  m_.stalls_l0_slowdown =
+      r.GetCounter("lsmkv_write_stalls_total", stall_help, {{"reason", "l0_slowdown"}});
   m_.stall_micros = r.GetCounter("lsmkv_write_stall_micros_total",
                                  "Microseconds writers spent stalled");
   m_.bg_errors = r.GetCounter("lsmkv_background_errors_total",
                               "Fatal background errors (DB became read-only)");
-  m_.recovery_wal_bytes = r.GetGauge("lsmkv_recovery_wal_bytes",
-                                     "WAL bytes replayed by the last Open()");
-  m_.recovery_records = r.GetGauge("lsmkv_recovery_records",
-                                   "WAL records replayed by the last Open()");
-  m_.recovery_micros = r.GetGauge("lsmkv_recovery_seconds",
-                                  "Wall-clock duration of the last Open()");
+  m_.recovery_wal_bytes =
+      r.GetGauge("lsmkv_recovery_wal_bytes", "WAL bytes replayed by the last Open()");
+  m_.recovery_records =
+      r.GetGauge("lsmkv_recovery_records", "WAL records replayed by the last Open()");
+  m_.recovery_micros =
+      r.GetGauge("lsmkv_recovery_seconds", "Wall-clock duration of the last Open()");
 
   TableReadCounters& tc = table_options_.counters;
-  tc.bloom_checks = r.GetCounter("lsmkv_bloom_checks_total",
-                                 "SSTable Bloom filter probes");
-  tc.bloom_negatives =
-      r.GetCounter("lsmkv_bloom_useful_total",
-                   "Bloom probes that ruled a table out (no block read)");
+  tc.bloom_checks =
+      r.GetCounter("lsmkv_bloom_checks_total", "SSTable Bloom filter probes");
+  tc.bloom_negatives = r.GetCounter(
+      "lsmkv_bloom_useful_total", "Bloom probes that ruled a table out (no block read)");
   tc.cache_hits = r.GetCounter("lsmkv_block_cache_hits_total",
                                "Data blocks served from the block cache");
-  tc.cache_misses = r.GetCounter("lsmkv_block_cache_misses_total",
-                                 "Data block cache misses");
-  tc.block_reads = r.GetCounter("lsmkv_sst_block_reads_total",
-                                "Data blocks read from SSTable files");
-  tc.block_read_bytes = r.GetCounter("lsmkv_sst_read_bytes_total",
-                                     "Bytes read from SSTable data blocks");
+  tc.cache_misses =
+      r.GetCounter("lsmkv_block_cache_misses_total", "Data block cache misses");
+  tc.block_reads =
+      r.GetCounter("lsmkv_sst_block_reads_total", "Data blocks read from SSTable files");
+  tc.block_read_bytes =
+      r.GetCounter("lsmkv_sst_read_bytes_total", "Bytes read from SSTable data blocks");
 
   // Scrape-time gauges. They read only atomics or the SuperVersion, never
   // mu_, so a scrape can never deadlock against the write path.
   auto add = [&](const std::string& name, const std::string& help,
                  const MetricLabels& labels, std::function<double()> fn) {
-    metric_handles_.push_back(
-        r.RegisterCallbackGauge(name, help, labels, std::move(fn)));
+    metric_handles_.push_back(r.RegisterCallbackGauge(name, help, labels, std::move(fn)));
   };
   add("lsmkv_memtable_bytes", "Active memtable arena bytes", {}, [this] {
     auto sv = GetSuperVersion();
@@ -311,16 +308,13 @@ void DBImpl::SetupMetrics() {
       [this] { return static_cast<double>(pending_compaction_bytes_.load()); });
   for (int level = 0; level < config::kNumLevels; level++) {
     const MetricLabels l = {{"level", std::to_string(level)}};
-    add("lsmkv_level_files", "Live SSTables per level", l, [this, level] {
-      return static_cast<double>(level_files_[level].load());
-    });
-    add("lsmkv_level_bytes", "Live SSTable bytes per level", l, [this, level] {
-      return static_cast<double>(level_bytes_[level].load());
-    });
+    add("lsmkv_level_files", "Live SSTables per level", l,
+        [this, level] { return static_cast<double>(level_files_[level].load()); });
+    add("lsmkv_level_bytes", "Live SSTable bytes per level", l,
+        [this, level] { return static_cast<double>(level_bytes_[level].load()); });
   }
   add("lsmkv_write_amplification",
-      "(WAL + flush + compaction bytes written) / user bytes written", {},
-      [this] {
+      "(WAL + flush + compaction bytes written) / user bytes written", {}, [this] {
         const double user = static_cast<double>(user_bytes_written_.load());
         if (user == 0) return 0.0;
         return static_cast<double>(wal_bytes_written_.load() +
@@ -380,15 +374,14 @@ Status DB::Open(const Options& options, const std::string& dbname,
     impl->m_.recovery_micros->Set(static_cast<double>(micros) / 1e6);
     impl->m_.recovery_wal_bytes->Set(static_cast<double>(impl->recovered_wal_bytes_));
     impl->m_.recovery_records->Set(static_cast<double>(impl->recovered_records_));
-    impl->logger_->Log(
-        LogLevel::kInfo, "db_opened",
-        LogFields()
-            .Add("db", dbname)
-            .Add("open_micros", micros)
-            .Add("wal_bytes_replayed", impl->recovered_wal_bytes_)
-            .Add("records_replayed", impl->recovered_records_)
-            .Add("last_sequence", impl->versions_->LastSequence())
-            .Add("memtable_shards", impl->options_.memtable_shards));
+    impl->logger_->Log(LogLevel::kInfo, "db_opened",
+                       LogFields()
+                           .Add("db", dbname)
+                           .Add("open_micros", micros)
+                           .Add("wal_bytes_replayed", impl->recovered_wal_bytes_)
+                           .Add("records_replayed", impl->recovered_records_)
+                           .Add("last_sequence", impl->versions_->LastSequence())
+                           .Add("memtable_shards", impl->options_.memtable_shards));
   } else {
     impl->logger_->Log(LogLevel::kError, "db_open_failed",
                        LogFields().Add("db", dbname).Add("status", s.ToString()));
@@ -463,9 +456,8 @@ Status DBImpl::Recover(VersionEdit* edit, std::unique_lock<std::mutex>* lock) {
     }
   }
   if (!expected.empty()) {
-    return Status::Corruption(
-        std::to_string(expected.size()) + " missing files; e.g.",
-        TableFileName(dbname_, *expected.begin()));
+    return Status::Corruption(std::to_string(expected.size()) + " missing files; e.g.",
+                              TableFileName(dbname_, *expected.begin()));
   }
 
   // Replay WALs oldest first. Sequence numbers make replay idempotent with
@@ -484,12 +476,13 @@ Status DBImpl::Recover(VersionEdit* edit, std::unique_lock<std::mutex>* lock) {
   if (versions_->LastSequence() < max_sequence) {
     versions_->SetLastSequence(max_sequence);
   }
+  // Single-threaded here: everything recovered is readable.
+  visible_sequence_.store(versions_->LastSequence(), std::memory_order_release);
   return Status::OK();
 }
 
-Status DBImpl::RecoverLogFile(uint64_t log_number, bool last_log,
-                              VersionEdit* edit, SequenceNumber* max_sequence,
-                              bool* stream_damaged,
+Status DBImpl::RecoverLogFile(uint64_t log_number, bool last_log, VersionEdit* edit,
+                              SequenceNumber* max_sequence, bool* stream_damaged,
                               std::unique_lock<std::mutex>* lock) {
   const std::string fname = LogFileName(dbname_, log_number);
   std::unique_ptr<SequentialFile> file;
@@ -528,21 +521,19 @@ Status DBImpl::RecoverLogFile(uint64_t log_number, bool last_log,
                                : Slice(reporter.status.ToString()));
     }
     if (record.size() < WriteBatchInternal::kHeader) {
-      reporter.Corruption(record.size(),
-                          Status::Corruption("log record too small"));
+      reporter.Corruption(record.size(), Status::Corruption("log record too small"));
       continue;
     }
     WriteBatchInternal::SetContents(&batch, record);
     if (mem == nullptr) {
-      mem = std::make_shared<MemTable>(internal_comparator_,
-                                       options_.memtable_shards);
+      mem = std::make_shared<MemTable>(internal_comparator_, options_.memtable_shards);
     }
     s = WriteBatchInternal::InsertInto(&batch, mem.get());
     if (!s.ok()) return s;
     records++;
     applied_end = reader.LastRecordEndOffset();
-    const SequenceNumber last_seq = WriteBatchInternal::Sequence(&batch) +
-                                    WriteBatchInternal::Count(&batch) - 1;
+    const SequenceNumber last_seq =
+        WriteBatchInternal::Sequence(&batch) + WriteBatchInternal::Count(&batch) - 1;
     if (last_seq > *max_sequence) *max_sequence = last_seq;
 
     if (mem->ApproximateDataUsage() > options_.write_buffer_size) {
@@ -557,21 +548,20 @@ Status DBImpl::RecoverLogFile(uint64_t log_number, bool last_log,
   const bool damaged = !reporter.status.ok() || reader.truncated_tail();
   if (damaged) {
     if (mode == WalRecoveryMode::kAbsoluteConsistency) {
-      return Status::Corruption(
-          "WAL " + fname + " is damaged (kAbsoluteConsistency)",
-          reporter.status.ok() ? Slice("torn final record")
-                               : Slice(reporter.status.ToString()));
+      return Status::Corruption("WAL " + fname + " is damaged (kAbsoluteConsistency)",
+                                reporter.status.ok() ? Slice("torn final record")
+                                                     : Slice(reporter.status.ToString()));
     }
     *stream_damaged = true;
-    logger_->Log(LogLevel::kWarn, "wal_damage_tolerated",
-                 LogFields()
-                     .Add("file", fname)
-                     .Add("reason", reporter.status.ok()
-                                        ? std::string("torn final record")
-                                        : reporter.status.ToString())
-                     .Add("bytes_dropped", reporter.dropped_bytes)
-                     .Add("valid_prefix_bytes", applied_end)
-                     .Add("file_bytes", file_size));
+    logger_->Log(
+        LogLevel::kWarn, "wal_damage_tolerated",
+        LogFields()
+            .Add("file", fname)
+            .Add("reason", reporter.status.ok() ? std::string("torn final record")
+                                                : reporter.status.ToString())
+            .Add("bytes_dropped", reporter.dropped_bytes)
+            .Add("valid_prefix_bytes", applied_end)
+            .Add("file_bytes", file_size));
   }
   file.reset();
 
@@ -598,8 +588,8 @@ Status DBImpl::RecoverLogFile(uint64_t log_number, bool last_log,
       logfile_number_ = log_number;
       log_ = std::make_unique<log::Writer>(logfile_.get(), file_size);
       mem_ = mem != nullptr ? std::move(mem)
-                            : std::make_shared<MemTable>(
-                                  internal_comparator_, options_.memtable_shards);
+                            : std::make_shared<MemTable>(internal_comparator_,
+                                                         options_.memtable_shards);
       return Status::OK();
     }
   }
@@ -667,6 +657,8 @@ Status DBImpl::Write(const WriteOptions& options, WriteBatch* updates) {
   Status status = MakeRoomForWrite(&lock, updates == nullptr);
   Writer* last_writer = &w;
   int64_t group_size = 0;
+  CommitGroup* commit_group = nullptr;
+  SequenceNumber group_last_sequence = 0;
   if (status.ok() && updates != nullptr) {
     WriteBatch* group = BuildBatchGroup(&last_writer);
 
@@ -708,7 +700,11 @@ Status DBImpl::Write(const WriteOptions& options, WriteBatch* updates) {
     lock.lock();
 
     if (status.ok()) {
+      // Allocated, but not readable yet: the inserts have not happened.
       versions_->SetLastSequence(last_sequence);
+      group_last_sequence = last_sequence;
+      std::lock_guard<std::mutex> l(visible_mu_);
+      commit_group = &commit_groups_.emplace_back(last_sequence, group_size);
     } else {
       // We cannot know how much of the record reached the disk, and after
       // a failed fsync the kernel may have dropped the dirty pages. The
@@ -727,6 +723,8 @@ Status DBImpl::Write(const WriteOptions& options, WriteBatch* updates) {
     writers_.pop_front();
     if (ready != &w) {
       ready->status = status;
+      ready->group = commit_group;
+      ready->group_last_sequence = group_last_sequence;
       SetWriterState(ready, Writer::kDone);
     }
     if (ready == last_writer) break;
@@ -736,6 +734,8 @@ Status DBImpl::Write(const WriteOptions& options, WriteBatch* updates) {
   lock.unlock();
 
   w.status = status;
+  w.group = commit_group;
+  w.group_last_sequence = group_last_sequence;
   Status s = InsertIntoMemTable(&w);
   if (timed) m_.write_latency->Record(env_->NowNanos() - start);
   return s;
@@ -756,34 +756,70 @@ void DBImpl::SetWriterState(Writer* w, int state) {
   if (blocked) w->cv.notify_one();
 }
 
+namespace {
+
+// Waits for `ready` without sleeping, for a bounded time. Returns whether it
+// became true. Both waits on the write path are normally a few microseconds
+// long, while putting a thread to sleep and waking it again costs tens of
+// microseconds.
+template <typename Predicate>
+bool SpinThenYield(Env* env, const Predicate& ready) {
+  // ~200 pause instructions is on the order of 1-5 us.
+  for (int i = 0; i < 200; i++) {
+    if (ready()) return true;
+    CpuRelax();
+  }
+  // Then yield the core but stay runnable, for up to 100 us. Keeps the
+  // engine polite when there are more writers than cores.
+  const uint64_t deadline = env->NowNanos() + 100000;
+  while (env->NowNanos() < deadline) {
+    if (ready()) return true;
+    std::this_thread::yield();
+  }
+  return ready();
+}
+
+}  // namespace
+
 void DBImpl::AwaitCommitOrLeadership(Writer* w) {
   auto settled = [w] {
     return w->state.load(std::memory_order_acquire) != Writer::kWaiting;
   };
   if (settled()) return;
-
-  if (options_.adaptive_write_wait) {
-    // Phase 1: spin. A commit group is one WAL append -- a few
-    // microseconds -- while putting a thread to sleep and waking it again
-    // costs tens of microseconds and sits on the critical path of the next
-    // leader. ~200 pause instructions is on the order of 1-5 us.
-    for (int i = 0; i < 200; i++) {
-      if (settled()) return;
-      CpuRelax();
-    }
-    // Phase 2: yield the core but stay runnable, for up to 100 us. Keeps
-    // the engine polite when there are more writers than cores.
-    const uint64_t deadline = env_->NowNanos() + 100000;
-    while (env_->NowNanos() < deadline) {
-      if (settled()) return;
-      std::this_thread::yield();
-    }
-  }
-  // Phase 3 (and the baseline behaviour): block on this writer's condvar.
+  if (options_.adaptive_write_wait && SpinThenYield(env_, settled)) return;
+  // The baseline behaviour: block on this writer's condvar.
   std::unique_lock<std::mutex> lock(mu_);
   w->blocked = true;
   while (!settled()) w->cv.wait(lock);
   w->blocked = false;
+}
+
+void DBImpl::PublishFinishedGroups() {
+  std::lock_guard<std::mutex> l(visible_mu_);
+  bool advanced = false;
+  // Only a finished *prefix* may be published. If an older group is still
+  // inserting, its last writer will publish ours together with its own.
+  while (!commit_groups_.empty() &&
+         commit_groups_.front().remaining.load(std::memory_order_acquire) == 0) {
+    visible_sequence_.store(commit_groups_.front().last_sequence,
+                            std::memory_order_release);
+    commit_groups_.pop_front();
+    advanced = true;
+  }
+  if (advanced && visible_waiters_ > 0) visible_cv_.notify_all();
+}
+
+void DBImpl::WaitUntilVisible(SequenceNumber seq) {
+  const auto visible = [this, seq] {
+    return visible_sequence_.load(std::memory_order_acquire) >= seq;
+  };
+  // Not tied to adaptive_write_wait: that option isolates the cost of the
+  // commit-queue hand-off, and must not change anything else.
+  if (visible() || SpinThenYield(env_, visible)) return;
+  std::unique_lock<std::mutex> lock(visible_mu_);
+  visible_waiters_++;
+  visible_cv_.wait(lock, visible);
+  visible_waiters_--;
 }
 
 Status DBImpl::InsertIntoMemTable(Writer* w) {
@@ -795,6 +831,13 @@ Status DBImpl::InsertIntoMemTable(Writer* w) {
   m_.user_bytes->Inc(st.payload_bytes);
   user_bytes_written_.fetch_add(st.payload_bytes, std::memory_order_relaxed);
 
+  // Publish before dropping our claim on the memtable, so that when
+  // pending_inserts_ reaches zero everything in the memtable is visible. The
+  // group may be freed as soon as `remaining` is decremented.
+  if (w->group->remaining.fetch_sub(1, std::memory_order_acq_rel) == 1) {
+    PublishFinishedGroups();
+  }
+
   // Drop our claim on the memtable. seq_cst pairs with WaitForPendingInserts:
   // either we observe switch_waiting_ == true and wake the switcher, or the
   // switcher observes our decrement. (Dekker-style; both sides seq_cst.)
@@ -803,14 +846,15 @@ Status DBImpl::InsertIntoMemTable(Writer* w) {
     std::lock_guard<std::mutex> l(mu_);
     inserts_cv_.notify_all();
   }
+  // Ack only once our own write is readable (read-your-writes).
+  WaitUntilVisible(w->group_last_sequence);
   return s;
 }
 
 void DBImpl::WaitForPendingInserts(std::unique_lock<std::mutex>* lock) {
   switch_waiting_.store(true, std::memory_order_seq_cst);
-  inserts_cv_.wait(*lock, [this] {
-    return pending_inserts_.load(std::memory_order_seq_cst) == 0;
-  });
+  inserts_cv_.wait(
+      *lock, [this] { return pending_inserts_.load(std::memory_order_seq_cst) == 0; });
   switch_waiting_.store(false, std::memory_order_seq_cst);
 }
 
@@ -863,8 +907,7 @@ void DBImpl::RecordStall(const char* reason, uint64_t start_micros) {
                    .Add("l0_files", versions_->NumLevelFiles(0)));
 }
 
-Status DBImpl::MakeRoomForWrite(std::unique_lock<std::mutex>* lock,
-                                bool force) {
+Status DBImpl::MakeRoomForWrite(std::unique_lock<std::mutex>* lock, bool force) {
   bool allow_delay = !force;
   Status s;
   const bool compactions_enabled = !options_.disable_auto_compactions;
@@ -886,8 +929,7 @@ Status DBImpl::MakeRoomForWrite(std::unique_lock<std::mutex>* lock,
       RecordStall("l0_slowdown", t0);
       allow_delay = false;  // at most one delay per write
     } else if (!force && (mem_->NumEntries() == 0 ||
-                          mem_->ApproximateDataUsage() <=
-                              options_.write_buffer_size)) {
+                          mem_->ApproximateDataUsage() <= options_.write_buffer_size)) {
       break;  // there is room in the current memtable
     } else if (force && mem_->NumEntries() == 0) {
       break;  // nothing to flush
@@ -896,8 +938,7 @@ Status DBImpl::MakeRoomForWrite(std::unique_lock<std::mutex>* lock,
       const uint64_t t0 = env_->NowMicros();
       done_cv_.wait(*lock);
       RecordStall("memtable_full", t0);
-    } else if (compactions_enabled &&
-               l0_files >= options_.l0_stop_writes_trigger) {
+    } else if (compactions_enabled && l0_files >= options_.l0_stop_writes_trigger) {
       // Too many L0 files: every read would probe them all. Hard stall.
       const uint64_t t0 = env_->NowMicros();
       done_cv_.wait(*lock);
@@ -935,8 +976,7 @@ Status DBImpl::MakeRoomForWrite(std::unique_lock<std::mutex>* lock,
       log_ = std::make_unique<log::Writer>(logfile_.get());
       imm_ = mem_;
       has_imm_.store(true, std::memory_order_release);
-      mem_ = std::make_shared<MemTable>(internal_comparator_,
-                                        options_.memtable_shards);
+      mem_ = std::make_shared<MemTable>(internal_comparator_, options_.memtable_shards);
       force = false;  // do not switch again
       InstallSuperVersion();
       work_cv_.notify_one();
@@ -948,15 +988,15 @@ Status DBImpl::MakeRoomForWrite(std::unique_lock<std::mutex>* lock,
 
 // ---- Read path ------------------------------------------------------------------------
 
-Status DBImpl::Get(const ReadOptions& options, const Slice& key,
-                   std::string* value) {
+Status DBImpl::Get(const ReadOptions& options, const Slice& key, std::string* value) {
   const bool timed = options_.enable_latency_metrics;
   const uint64_t start = timed ? env_->NowNanos() : 0;
 
   // One shared-lock acquisition to pin {mem, imm, version}; everything
   // after this runs without any DB-level lock.
   const std::shared_ptr<const SuperVersion> sv = GetSuperVersion();
-  const LookupKey lkey(key, kMaxSequenceNumber);
+  // After pinning, never before: see NewIterator.
+  const LookupKey lkey(key, visible_sequence_.load(std::memory_order_acquire));
   Status s;
   if (sv->mem->Get(lkey, value, &s)) {
     // Found in the active memtable (value or tombstone).
@@ -973,11 +1013,14 @@ Status DBImpl::Get(const ReadOptions& options, const Slice& key,
 }
 
 std::unique_ptr<Iterator> DBImpl::NewIterator(const ReadOptions& options) {
-  // Read the sequence *before* pinning the SuperVersion: every write with a
-  // sequence <= snapshot was committed before this point, so it lives in
-  // the pinned memtables or SSTables.
-  const SequenceNumber snapshot = versions_->LastSequence();
+  // Pin first, then read the sequence. The other order has a hole: between
+  // the two steps a key could be overwritten and flushed, which drops the
+  // older version we may see and leaves only a newer one we may not. This way
+  // round, everything already in the pinned immutable memtable and SSTables is
+  // at or below `snapshot` (a memtable is sealed only after all of its entries
+  // are visible), and the active memtable keeps every version.
   std::shared_ptr<const SuperVersion> sv = GetSuperVersion();
+  const SequenceNumber snapshot = visible_sequence_.load(std::memory_order_acquire);
 
   std::vector<std::unique_ptr<Iterator>> children;
   children.push_back(sv->mem->NewIterator());  // newest source first
@@ -985,8 +1028,7 @@ std::unique_ptr<Iterator> DBImpl::NewIterator(const ReadOptions& options) {
   sv->current->AddIterators(options, &children);
   auto internal = NewMergingIterator(&internal_comparator_, std::move(children));
   m_.iterators->Inc();
-  return NewDBIterator(options_.comparator, std::move(internal), snapshot,
-                       std::move(sv));
+  return NewDBIterator(options_.comparator, std::move(internal), snapshot, std::move(sv));
 }
 
 // ---- Background work ------------------------------------------------------------------
@@ -1082,9 +1124,9 @@ Status DBImpl::WriteLevel0Table(MemTable* mem, VersionEdit* edit,
 
 void DBImpl::BackgroundCompaction(std::unique_lock<std::mutex>* lock) {
   const bool is_manual = manual_compaction_level_ >= 0;
-  std::unique_ptr<Compaction> c =
-      is_manual ? versions_->CompactLevel(manual_compaction_level_)
-                : versions_->PickCompaction();
+  std::unique_ptr<Compaction> c = is_manual
+                                      ? versions_->CompactLevel(manual_compaction_level_)
+                                      : versions_->PickCompaction();
 
   if (c == nullptr) {
     // Nothing to do.
@@ -1142,8 +1184,8 @@ Status DBImpl::OpenCompactionOutputFile(CompactionState* compact,
     compact->outputs.push_back(out);
     lock->unlock();
   }
-  Status s = env_->NewWritableFile(TableFileName(dbname_, file_number),
-                                   &compact->outfile);
+  Status s =
+      env_->NewWritableFile(TableFileName(dbname_, file_number), &compact->outfile);
   if (s.ok()) {
     compact->builder =
         std::make_unique<TableBuilder>(table_options_, compact->outfile.get());
@@ -1180,8 +1222,7 @@ Status DBImpl::InstallCompactionResults(CompactionState* compact,
   c->AddInputDeletions(c->edit());
   const int level = c->level();
   for (const auto& out : compact->outputs) {
-    c->edit()->AddFile(level + 1, out.number, out.file_size, out.smallest,
-                       out.largest);
+    c->edit()->AddFile(level + 1, out.number, out.file_size, out.smallest, out.largest);
   }
   // One MANIFEST record: inputs disappear and outputs appear atomically.
   Status s = versions_->LogAndApply(c->edit(), lock);
@@ -1309,8 +1350,7 @@ Status DBImpl::DoCompactionWork(CompactionState* compact,
   if (status.ok()) status = InstallCompactionResults(compact, lock);
   if (status.ok()) m_.compactions->Inc();
 
-  logger_->Log(status.ok() ? LogLevel::kInfo : LogLevel::kError,
-               "compaction_finished",
+  logger_->Log(status.ok() ? LogLevel::kInfo : LogLevel::kError, "compaction_finished",
                LogFields()
                    .Add("level", level)
                    .Add("output_level", level + 1)
@@ -1397,9 +1437,8 @@ Status DBImpl::Flush() {
 Status DBImpl::WaitForCompactions() {
   std::unique_lock<std::mutex> lock(mu_);
   work_cv_.notify_one();
-  done_cv_.wait(lock, [this] {
-    return !bg_error_.ok() || (!bg_active_ && !HasBackgroundWork());
-  });
+  done_cv_.wait(
+      lock, [this] { return !bg_error_.ok() || (!bg_active_ && !HasBackgroundWork()); });
   return bg_error_;
 }
 
@@ -1467,9 +1506,9 @@ bool DBImpl::GetProperty(const Slice& property, std::string* value) {
   }
   if (in == Slice("write-amplification")) {
     const double user = static_cast<double>(user_bytes_written_.load());
-    const double total = static_cast<double>(wal_bytes_written_.load() +
-                                             flush_bytes_written_.load() +
-                                             compaction_bytes_written_.load());
+    const double total =
+        static_cast<double>(wal_bytes_written_.load() + flush_bytes_written_.load() +
+                            compaction_bytes_written_.load());
     char buf[32];
     std::snprintf(buf, sizeof(buf), "%.3f", user == 0 ? 0.0 : total / user);
     *value = buf;
@@ -1502,12 +1541,10 @@ std::string DBImpl::StatsString() {
   for (int level = 0; level < config::kNumLevels; level++) {
     const int files = v->NumFiles(level);
     if (stats_[level].count > 0 || files > 0) {
-      std::snprintf(buf, sizeof(buf),
-                    "%5d %6d %9.2f %6llu %8.2f %9.2f %10.2f\n", level, files,
-                    v->NumLevelBytes(level) / 1048576.0,
+      std::snprintf(buf, sizeof(buf), "%5d %6d %9.2f %6llu %8.2f %9.2f %10.2f\n", level,
+                    files, v->NumLevelBytes(level) / 1048576.0,
                     static_cast<unsigned long long>(stats_[level].count),
-                    stats_[level].micros / 1e6,
-                    stats_[level].bytes_read / 1048576.0,
+                    stats_[level].micros / 1e6, stats_[level].bytes_read / 1048576.0,
                     stats_[level].bytes_written / 1048576.0);
       out += buf;
     }
@@ -1541,8 +1578,7 @@ std::string DBImpl::JsonStats() {
            ",\"compactions\":" + std::to_string(stats_[level].count) +
            ",\"micros\":" + std::to_string(stats_[level].micros) +
            ",\"bytes_read\":" + std::to_string(stats_[level].bytes_read) +
-           ",\"bytes_written\":" + std::to_string(stats_[level].bytes_written) +
-           "}";
+           ",\"bytes_written\":" + std::to_string(stats_[level].bytes_written) + "}";
   }
   const CacheStats cs = block_cache_->GetStats();
   out += "],\"user_bytes\":" + std::to_string(user_bytes_written_.load()) +

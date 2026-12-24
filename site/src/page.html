@@ -448,6 +448,7 @@ footer.stage { padding-block: clamp(80px, 11vw, 140px) 40px; }
     <div class="actions">
       <a class="pill solid" href="#gallery">Explore the engine</a>
       <a class="pill" href="#crash-lab">Open the crash lab</a>
+      <a class="pill" href="https://github.com/arjitkulkarni/LSM-KV">Source on GitHub</a>
     </div>
     <div class="proofline" id="proofline"></div>
   </div>
@@ -483,7 +484,7 @@ footer.stage { padding-block: clamp(80px, 11vw, 140px) 40px; }
     <div class="wrap">
       <p class="eyebrow">Flows</p>
       <h2 class="display">Follow a request<br>through the engine.</h2>
-      <p class="lede">Step through the three paths an interviewer asks about. At every step you can see which lock is held, and why it is safe to let go of it.</p>
+      <p class="lede">Step through the write, read and crash paths. At every step you can see which lock is held, and why it is safe to let go of it.</p>
       <div class="flow-tabs" role="tablist" aria-label="Choose a flow" id="flowTabs"></div>
       <div class="flow">
         <div class="flow-copy" aria-live="polite">
@@ -529,7 +530,7 @@ footer.stage { padding-block: clamp(80px, 11vw, 140px) 40px; }
       <div class="panel">
         <div>
           <h3>YCSB at 8 threads.</h3>
-          <p>One million 100-byte records. Ten seconds of warmup, sixty measured, three repetitions, and the median of each metric is reported.</p>
+          <p>One million 100-byte records. Five seconds of warmup, twenty measured, five repetitions, and the median of each metric is reported.</p>
           <div class="kicker" id="ycsbKicker"></div>
         </div>
         <div class="chart-wrap tbl-scroll" id="ycsbTable"></div>
@@ -614,7 +615,7 @@ footer.stage { padding-block: clamp(80px, 11vw, 140px) 40px; }
   <section id="decisions" style="padding-top:0">
     <div class="wrap">
       <p class="eyebrow">Decisions</p>
-      <h2 class="display">Choices you can<br>defend at a whiteboard.</h2>
+      <h2 class="display">Choices, and<br>what they cost.</h2>
       <div class="decisions">
         <div class="decision">
           <h3>A skiplist, not a red-black tree</h3>
@@ -889,7 +890,7 @@ const CARDS = [
   {id: "recovery", kind: "term", tags: ["Recovery"], title: "Torn tail or corruption?", sub: "A valid record after damage means the damage is not a crash artifact.", why: "A crash can only tear the last record in the WAL stream. So if a checksum-valid record follows a bad one, the bad one is corruption, and skipping it would silently drop acknowledged writes. The default policy refuses to open instead."},
   {id: "skiplist", kind: "term", tags: ["Concurrency", "Engine"], title: "Lock-free readers", sub: "Link bottom-up; publish with release.", why: "The new node is fully built before it becomes reachable. Each level's link is published with a release-store, and readers follow links with acquire-loads, so a reader running alongside a writer always sees a consistent list without taking a lock."},
   {id: "locks", kind: "term", tags: ["Concurrency"], title: "The lock hierarchy", sub: "Three tiers, one direction.", why: "DB mutex, then the SuperVersion shared_mutex, then leaf locks that are never held while taking another. Deadlock is impossible by construction, which is easier to defend than a TSan run."},
-  {id: "chart-scaling", kind: "chart", tags: ["Benchmarks", "Concurrency"], title: "Before / after, 1–16 threads", sub: "Write throughput with the baseline and the fix.", why: "Both columns come from the same binary, toggled by Options::adaptive_write_wait, with the same methodology: fresh load, 10 s warmup, 60 s measured, median of three.", svg: c => scalingSvg("load", c)},
+  {id: "chart-scaling", kind: "chart", tags: ["Benchmarks", "Concurrency"], title: "Before / after, 1–16 threads", sub: "Write throughput with the baseline and the fix.", why: "Both columns come from the same binary, toggled by Options::adaptive_write_wait, with the same methodology: fresh load, 5 s warmup, 20 s measured, median of five.", svg: c => scalingSvg("load", c)},
   {id: "chart-cdf", kind: "chart", tags: ["Benchmarks"], title: "Latency CDF, YCSB-A", sub: "Every request, log-scale.", why: "The whole distribution, not three percentiles. Reads resolve in single-digit microseconds, and the tail belongs to updates waiting behind a memtable flush or a group commit.", svg: c => cdfSvg(c)},
   {id: "chart-bloom", kind: "chart", tags: ["Read path", "Benchmarks"], title: "Bloom bits vs. block reads", sub: "Reads per lookup of a missing key.", why: "With the block cache disabled, the engine's own counter of SSTable block reads shows what each extra bit per key buys: without a filter a miss probes every candidate table, and with 10 bits it rarely touches the disk.", svg: c => bloomSvg(c)},
   {id: "chart-stall", kind: "chart", tags: ["Observability", "Benchmarks"], title: "A write-stall regression", sub: "Backlog climbs, stalls appear.", why: "Sampled once a second from the metrics registry during a run: compaction backlog (area), throughput (line) and hard write stalls (red ticks), with a normal memtable and a deliberately tiny one.", svg: c => stallSvg(c)},
@@ -948,8 +949,8 @@ const FLOWS = {
     {t: "Wait: spin → yield → block", b: "A follower waits on its own atomic state, not the mutex. It spins about 200 pause instructions, then yields for up to 100 µs, and only then sleeps. A commit group takes a few microseconds, so most waits never reach the OS.", locks: ["no lock"], on: ["queue"], edges: [], code: "AwaitCommitOrLeadership()"},
     {t: "The leader claims a group", b: "Under the mutex, the leader makes room (it may switch memtable and WAL, or stall on L0), then claims up to 1 MiB of queued batches and numbers them in queue order.", locks: ["DB mutex"], on: ["queue", "leader"], edges: ["e-q-l"], code: "MakeRoomForWrite · BuildBatchGroup · SetSequence"},
     {t: "One WAL append, one fsync", b: "With no lock held, the leader appends one record for the whole group and fsyncs once if any member asked for sync. The only leader is the queue head, so nobody else touches the log.", locks: ["no lock"], on: ["leader", "wal"], edges: ["e-l-w"], code: "log_->AddRecord(group) · logfile_->Sync()"},
-    {t: "Publish and hand off", b: "The leader re-takes the mutex, publishes the last sequence number, marks each follower done with a release-store, and makes the next queued writer the leader.", locks: ["DB mutex"], on: ["leader", "queue"], edges: ["e-q-l"], code: "SetWriterState(ready, kDone)"},
-    {t: "Parallel memtable inserts, then ack", b: "Every writer inserts its own batch in parallel, locking only the shard its key hashes to. Sequence numbers make arrival order irrelevant. When the last insert finishes, a waiting memtable switch may proceed.", locks: ["memtable shard"], on: ["writers", "mem"], edges: ["e-w-m"], code: "WriteBatchInternal::InsertInto · pending_inserts_--"},
+    {t: "Publish and hand off", b: "The leader re-takes the mutex, registers the group in commit order, marks each follower done with a release-store, and makes the next queued writer the leader.", locks: ["DB mutex"], on: ["leader", "queue"], edges: ["e-q-l"], code: "SetWriterState(ready, kDone)"},
+    {t: "Parallel memtable inserts, then ack", b: "Every writer inserts its own batch in parallel, locking only the shard its key hashes to. Sequence numbers make arrival order irrelevant. The last inserter then makes the group visible to readers, in commit order, so nobody ever sees half a batch, and each writer acks once its own group is visible.", locks: ["memtable shard"], on: ["writers", "mem"], edges: ["e-w-m"], code: "WriteBatchInternal::InsertInto · pending_inserts_--"},
   ]},
   read: {label: "Follow a read", steps: [
     {t: "Pin a SuperVersion", b: "Get takes the shared_mutex in shared mode just long enough to copy one shared_ptr. That pins the active memtable, the immutable memtable and the current Version together.", locks: ["SuperVersion (shared)"], on: ["reader", "sv"], edges: ["e-r-s"], code: "GetSuperVersion()"},

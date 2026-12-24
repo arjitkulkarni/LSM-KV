@@ -182,8 +182,9 @@ int RunVerify(const Flags& f) {
       std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0)
           .count();
   if (!s.ok()) {
-    std::printf("{\"ok\":false,\"error\":\"open: %s\",\"open_ms\":%.2f,\"wal_bytes\":%llu}\n",
-                s.ToString().c_str(), open_ms, static_cast<unsigned long long>(wal_bytes));
+    std::printf(
+        "{\"ok\":false,\"error\":\"open: %s\",\"open_ms\":%.2f,\"wal_bytes\":%llu}\n",
+        s.ToString().c_str(), open_ms, static_cast<unsigned long long>(wal_bytes));
     return 1;
   }
 
@@ -222,8 +223,8 @@ int RunVerify(const Flags& f) {
     const std::string key = it->key().ToString();
     uint64_t pk = 0;
     uint64_t pc = 0;
-    if ((!prev.empty() && !(prev < key)) || !ParseValue(it->value().ToString(), &pk, &pc) ||
-        KeyName(pk) != key) {
+    if ((!prev.empty() && !(prev < key)) ||
+        !ParseValue(it->value().ToString(), &pk, &pc) || KeyName(pk) != key) {
       corrupt++;
       if (first_problem.empty()) first_problem = "scan: bad entry at " + key;
     }
@@ -270,17 +271,28 @@ int main(int argc, char** argv) {
   f.mode = argv[1];
   for (int i = 2; i < argc; i++) {
     std::string v;
-    if (ParseFlag(argv[i], "--db", &v)) f.db = v;
-    else if (ParseFlag(argv[i], "--acked", &v)) f.acked = v;
-    else if (ParseFlag(argv[i], "--threads", &v)) f.threads = std::atoi(v.c_str());
-    else if (ParseFlag(argv[i], "--keys", &v)) f.keys = std::strtoull(v.c_str(), nullptr, 10);
-    else if (ParseFlag(argv[i], "--value_size", &v)) f.value_size = std::strtoull(v.c_str(), nullptr, 10);
-    else if (ParseFlag(argv[i], "--sync", &v)) f.sync = v == "1";
-    else if (ParseFlag(argv[i], "--start", &v)) f.start = std::strtoull(v.c_str(), nullptr, 10);
-    else if (ParseFlag(argv[i], "--seed", &v)) f.seed = std::strtoull(v.c_str(), nullptr, 10);
-    else if (ParseFlag(argv[i], "--write_buffer", &v)) f.write_buffer = std::strtoull(v.c_str(), nullptr, 10);
-    else if (ParseFlag(argv[i], "--fail_sync_after", &v)) f.fail_sync_after = std::atoi(v.c_str());
-    else if (ParseFlag(argv[i], "--max_ops", &v)) f.max_ops = std::strtoull(v.c_str(), nullptr, 10);
+    if (ParseFlag(argv[i], "--db", &v))
+      f.db = v;
+    else if (ParseFlag(argv[i], "--acked", &v))
+      f.acked = v;
+    else if (ParseFlag(argv[i], "--threads", &v))
+      f.threads = std::atoi(v.c_str());
+    else if (ParseFlag(argv[i], "--keys", &v))
+      f.keys = std::strtoull(v.c_str(), nullptr, 10);
+    else if (ParseFlag(argv[i], "--value_size", &v))
+      f.value_size = std::strtoull(v.c_str(), nullptr, 10);
+    else if (ParseFlag(argv[i], "--sync", &v))
+      f.sync = v == "1";
+    else if (ParseFlag(argv[i], "--start", &v))
+      f.start = std::strtoull(v.c_str(), nullptr, 10);
+    else if (ParseFlag(argv[i], "--seed", &v))
+      f.seed = std::strtoull(v.c_str(), nullptr, 10);
+    else if (ParseFlag(argv[i], "--write_buffer", &v))
+      f.write_buffer = std::strtoull(v.c_str(), nullptr, 10);
+    else if (ParseFlag(argv[i], "--fail_sync_after", &v))
+      f.fail_sync_after = std::atoi(v.c_str());
+    else if (ParseFlag(argv[i], "--max_ops", &v))
+      f.max_ops = std::strtoull(v.c_str(), nullptr, 10);
     else {
       std::fprintf(stderr, "unknown flag %s\n", argv[i]);
       return 64;

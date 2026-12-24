@@ -48,8 +48,7 @@ class BloomFilterPolicy final : public FilterPolicy {
       const uint32_t h2 = static_cast<uint32_t>(h >> 32) | 1u;  // odd step
       for (int j = 0; j < k_; j++) {
         const size_t bitpos = h1 % bits;
-        array[bitpos / 8] =
-            static_cast<char>(array[bitpos / 8] | (1 << (bitpos % 8)));
+        array[bitpos / 8] = static_cast<char>(array[bitpos / 8] | (1 << (bitpos % 8)));
         h1 += h2;
       }
     }

@@ -31,8 +31,7 @@ class Comparator {
 
   // If *start < limit, may shorten *start to any string in [*start, limit).
   // Used to keep SSTable index entries small. A no-op is always correct.
-  virtual void FindShortestSeparator(std::string* start,
-                                     const Slice& limit) const = 0;
+  virtual void FindShortestSeparator(std::string* start, const Slice& limit) const = 0;
 
   // May change *key to any string >= *key. A no-op is always correct.
   virtual void FindShortSuccessor(std::string* key) const = 0;

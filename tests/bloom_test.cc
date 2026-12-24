@@ -1,9 +1,9 @@
 // Copyright (c) LSM-KV authors. Licensed under the MIT license.
 
-#include <gtest/gtest.h>
-
 #include <cmath>
 #include <vector>
+
+#include <gtest/gtest.h>
 
 #include "lsmkv/filter_policy.h"
 #include "util/coding.h"

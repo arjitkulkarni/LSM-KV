@@ -2,9 +2,9 @@
 
 #include "table/table.h"
 
-#include <gtest/gtest.h>
-
 #include <map>
+
+#include <gtest/gtest.h>
 
 #include "db/dbformat.h"
 #include "lsmkv/cache.h"
@@ -51,10 +51,10 @@ class TableTest : public ::testing::Test {
   // Returns the value found at the first entry >= key, or "<none>".
   std::string Lookup(const std::string& key, Status* status = nullptr) {
     std::string found = "<none>";
-    Status s = table_->InternalGet(ReadOptions(), key,
-                                   [&](const Slice& k, const Slice& v) {
-                                     if (k == Slice(key)) found = v.ToString();
-                                   });
+    Status s =
+        table_->InternalGet(ReadOptions(), key, [&](const Slice& k, const Slice& v) {
+          if (k == Slice(key)) found = v.ToString();
+        });
     if (status != nullptr) *status = s;
     return found;
   }
@@ -150,7 +150,7 @@ TEST_F(TableTest, CorruptDataBlockIsReportedNotReturned) {
   auto it = table_->NewIterator(ReadOptions());
   int n = 0;
   for (it->SeekToFirst(); it->Valid(); it->Next()) n++;
-  EXPECT_LT(n, 2000);  // the damaged block was skipped...
+  EXPECT_LT(n, 2000);                        // the damaged block was skipped...
   EXPECT_TRUE(it->status().IsCorruption());  // ...and the caller is told
 }
 

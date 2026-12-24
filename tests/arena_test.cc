@@ -2,11 +2,11 @@
 
 #include "util/arena.h"
 
-#include <gtest/gtest.h>
-
 #include <cstdint>
 #include <utility>
 #include <vector>
+
+#include <gtest/gtest.h>
 
 #include "util/random.h"
 
@@ -28,9 +28,8 @@ TEST(ArenaTest, SimpleAllocationsAreDisjointAndIntact) {
     if (i % (N / 10) == 0) {
       s = static_cast<size_t>(i);
     } else {
-      s = rnd.OneIn(4000)
-              ? rnd.Uniform(6000)
-              : (rnd.OneIn(10) ? rnd.Uniform(100) : rnd.Uniform(20));
+      s = rnd.OneIn(4000) ? rnd.Uniform(6000)
+                          : (rnd.OneIn(10) ? rnd.Uniform(100) : rnd.Uniform(20));
     }
     if (s == 0) s = 1;  // Our arena disallows size 0 allocations.
     char* r = rnd.OneIn(10) ? arena.AllocateAligned(s) : arena.Allocate(s);

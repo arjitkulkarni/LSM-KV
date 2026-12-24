@@ -24,10 +24,17 @@ std::string EscapeLabelValue(const std::string& v) {
   out.reserve(v.size());
   for (char c : v) {
     switch (c) {
-      case '\\': out += "\\\\"; break;
-      case '"': out += "\\\""; break;
-      case '\n': out += "\\n"; break;
-      default: out += c;
+      case '\\':
+        out += "\\\\";
+        break;
+      case '"':
+        out += "\\\"";
+        break;
+      case '\n':
+        out += "\\n";
+        break;
+      default:
+        out += c;
     }
   }
   return out;
@@ -114,8 +121,7 @@ void Gauge::AppendSamples(std::string* out) const {
 // ---- Histogram ------------------------------------------------------------------
 
 Histogram::Histogram(std::string name, MetricLabels labels)
-    : Metric(std::move(name), std::move(labels)),
-      stripes_(new Stripe[kStripes]) {}
+    : Metric(std::move(name), std::move(labels)), stripes_(new Stripe[kStripes]) {}
 
 Histogram::~Histogram() = default;
 
@@ -129,14 +135,13 @@ uint64_t Histogram::BucketUpperBound(int index) {
 
 void Histogram::Record(uint64_t nanos) {
   Stripe& s = stripes_[static_cast<size_t>(ThreadStripe())];
-  s.buckets[static_cast<size_t>(BucketFor(nanos))].fetch_add(
-      1, std::memory_order_relaxed);
+  s.buckets[static_cast<size_t>(BucketFor(nanos))].fetch_add(1,
+                                                             std::memory_order_relaxed);
   s.count.fetch_add(1, std::memory_order_relaxed);
   s.sum.fetch_add(nanos, std::memory_order_relaxed);
 }
 
-std::vector<uint64_t> Histogram::Snapshot(uint64_t* count,
-                                          uint64_t* sum) const {
+std::vector<uint64_t> Histogram::Snapshot(uint64_t* count, uint64_t* sum) const {
   std::vector<uint64_t> merged(kNumBuckets, 0);
   *count = 0;
   *sum = 0;
@@ -191,9 +196,9 @@ void Histogram::AppendSamples(std::string* out) const {
   // Prometheus histograms need cumulative buckets at fixed boundaries. We
   // publish a 1-2-5 ladder from 1us to 10s (in seconds) computed from the
   // fine-grained internal buckets.
-  static const double kBoundsSeconds[] = {
-      1e-6, 2e-6, 5e-6, 1e-5, 2e-5, 5e-5, 1e-4, 2e-4, 5e-4, 1e-3, 2e-3,
-      5e-3, 1e-2, 2e-2, 5e-2, 0.1,  0.2,  0.5,  1.0,  2.0,  5.0,  10.0};
+  static const double kBoundsSeconds[] = {1e-6, 2e-6, 5e-6, 1e-5, 2e-5, 5e-5, 1e-4, 2e-4,
+                                          5e-4, 1e-3, 2e-3, 5e-3, 1e-2, 2e-2, 5e-2, 0.1,
+                                          0.2,  0.5,  1.0,  2.0,  5.0,  10.0};
   uint64_t count;
   uint64_t sum;
   const std::vector<uint64_t> b = Snapshot(&count, &sum);
@@ -208,16 +213,14 @@ void Histogram::AppendSamples(std::string* out) const {
       cumulative += b[static_cast<size_t>(bucket)];
       bucket++;
     }
-    *out += name() + "_bucket" +
-            RenderLabels("le=\"" + FormatDouble(bound) + "\"") + " " +
-            std::to_string(cumulative) + "\n";
+    *out += name() + "_bucket" + RenderLabels("le=\"" + FormatDouble(bound) + "\"") +
+            " " + std::to_string(cumulative) + "\n";
   }
-  *out += name() + "_bucket" + RenderLabels("le=\"+Inf\"") + " " +
-          std::to_string(total) + "\n";
+  *out += name() + "_bucket" + RenderLabels("le=\"+Inf\"") + " " + std::to_string(total) +
+          "\n";
   *out += name() + "_sum" + RenderLabels() + " " +
           FormatDouble(static_cast<double>(sum) / 1e9) + "\n";
-  *out += name() + "_count" + RenderLabels() + " " + std::to_string(total) +
-          "\n";
+  *out += name() + "_count" + RenderLabels() + " " + std::to_string(total) + "\n";
 }
 
 // ---- Registry -------------------------------------------------------------------
@@ -225,8 +228,7 @@ void Histogram::AppendSamples(std::string* out) const {
 MetricHandle::~MetricHandle() { registry_->Unregister(name_, key_); }
 
 template <typename T, typename... Args>
-T* MetricsRegistry::GetOrCreate(const std::string& name,
-                                const std::string& help,
+T* MetricsRegistry::GetOrCreate(const std::string& name, const std::string& help,
                                 const MetricLabels& labels, Metric::Type type,
                                 Args&&... args) {
   std::lock_guard<std::mutex> l(mu_);
@@ -248,27 +250,24 @@ T* MetricsRegistry::GetOrCreate(const std::string& name,
   return raw;
 }
 
-Counter* MetricsRegistry::GetCounter(const std::string& name,
-                                     const std::string& help,
+Counter* MetricsRegistry::GetCounter(const std::string& name, const std::string& help,
                                      const MetricLabels& labels) {
   return GetOrCreate<Counter>(name, help, labels, Metric::Type::kCounter);
 }
 
-Gauge* MetricsRegistry::GetGauge(const std::string& name,
-                                 const std::string& help,
+Gauge* MetricsRegistry::GetGauge(const std::string& name, const std::string& help,
                                  const MetricLabels& labels) {
   return GetOrCreate<Gauge>(name, help, labels, Metric::Type::kGauge);
 }
 
-Histogram* MetricsRegistry::GetHistogram(const std::string& name,
-                                         const std::string& help,
+Histogram* MetricsRegistry::GetHistogram(const std::string& name, const std::string& help,
                                          const MetricLabels& labels) {
   return GetOrCreate<Histogram>(name, help, labels, Metric::Type::kHistogram);
 }
 
 std::unique_ptr<MetricHandle> MetricsRegistry::RegisterCallbackGauge(
-    const std::string& name, const std::string& help,
-    const MetricLabels& labels, std::function<double()> fn) {
+    const std::string& name, const std::string& help, const MetricLabels& labels,
+    std::function<double()> fn) {
   {
     std::lock_guard<std::mutex> l(mu_);
     Family& fam = families_[name];
@@ -276,15 +275,12 @@ std::unique_ptr<MetricHandle> MetricsRegistry::RegisterCallbackGauge(
       fam.help = help;
       fam.type = Metric::Type::kGauge;
     }
-    fam.series[LabelKey(labels)] =
-        std::make_unique<Gauge>(name, labels, std::move(fn));
+    fam.series[LabelKey(labels)] = std::make_unique<Gauge>(name, labels, std::move(fn));
   }
-  return std::unique_ptr<MetricHandle>(
-      new MetricHandle(this, name, LabelKey(labels)));
+  return std::unique_ptr<MetricHandle>(new MetricHandle(this, name, LabelKey(labels)));
 }
 
-void MetricsRegistry::Unregister(const std::string& name,
-                                 const std::string& key) {
+void MetricsRegistry::Unregister(const std::string& name, const std::string& key) {
   std::lock_guard<std::mutex> l(mu_);
   auto it = families_.find(name);
   if (it == families_.end()) return;
@@ -309,8 +305,7 @@ std::string MetricsRegistry::ExportPrometheus() const {
   return out;
 }
 
-bool MetricsRegistry::GetValue(const std::string& name,
-                               const MetricLabels& labels,
+bool MetricsRegistry::GetValue(const std::string& name, const MetricLabels& labels,
                                double* value) const {
   std::lock_guard<std::mutex> l(mu_);
   auto fit = families_.find(name);

@@ -51,9 +51,7 @@ class [[nodiscard]] Status {
   bool IsCorruption() const noexcept { return code_ == Code::kCorruption; }
   bool IsIOError() const noexcept { return code_ == Code::kIOError; }
   bool IsNotSupported() const noexcept { return code_ == Code::kNotSupported; }
-  bool IsInvalidArgument() const noexcept {
-    return code_ == Code::kInvalidArgument;
-  }
+  bool IsInvalidArgument() const noexcept { return code_ == Code::kInvalidArgument; }
 
   Code code() const noexcept { return code_; }
   const std::string& message() const noexcept { return msg_; }

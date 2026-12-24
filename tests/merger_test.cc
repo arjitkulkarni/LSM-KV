@@ -2,10 +2,10 @@
 
 #include "table/merger.h"
 
-#include <gtest/gtest.h>
-
 #include <algorithm>
 #include <set>
+
+#include <gtest/gtest.h>
 
 #include "lsmkv/comparator.h"
 #include "test_util.h"
@@ -24,8 +24,7 @@ class VectorIterator final : public Iterator {
   void SeekToFirst() override { pos_ = 0; }
   void Seek(const Slice& target) override {
     pos_ = static_cast<size_t>(
-        std::lower_bound(keys_.begin(), keys_.end(), target.ToString()) -
-        keys_.begin());
+        std::lower_bound(keys_.begin(), keys_.end(), target.ToString()) - keys_.begin());
   }
   void Next() override { pos_++; }
   Slice key() const override { return keys_[pos_]; }
@@ -75,10 +74,10 @@ TEST(MergerTest, MergesManySortedRunsInOrder) {
 
 TEST(MergerTest, TiesGoToTheFirstChild) {
   std::vector<std::unique_ptr<Iterator>> children;
-  children.push_back(std::make_unique<VectorIterator>(
-      std::vector<std::string>{"a", "b"}, "newest"));
-  children.push_back(std::make_unique<VectorIterator>(
-      std::vector<std::string>{"b", "c"}, "oldest"));
+  children.push_back(
+      std::make_unique<VectorIterator>(std::vector<std::string>{"a", "b"}, "newest"));
+  children.push_back(
+      std::make_unique<VectorIterator>(std::vector<std::string>{"b", "c"}, "oldest"));
   auto merged = NewMergingIterator(BytewiseComparator(), std::move(children));
   merged->SeekToFirst();
   ASSERT_EQ("a", merged->key().ToString());

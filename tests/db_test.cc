@@ -2,9 +2,9 @@
 
 #include "lsmkv/db.h"
 
-#include <gtest/gtest.h>
-
 #include <map>
+
+#include <gtest/gtest.h>
 
 #include "lsmkv/metrics.h"
 #include "test_util.h"
@@ -126,7 +126,8 @@ TEST_F(DBTest, SurvivesReopenFromWalOnly) {
 }
 
 TEST_F(DBTest, SurvivesReopenFromSSTables) {
-  for (int i = 0; i < 100; i++) ASSERT_TRUE(Put(test::Key(i), "v" + std::to_string(i)).ok());
+  for (int i = 0; i < 100; i++)
+    ASSERT_TRUE(Put(test::Key(i), "v" + std::to_string(i)).ok());
   ASSERT_TRUE(db_->Flush().ok());
   EXPECT_GE(TotalTableFiles(), 1);
   Reopen();
@@ -152,7 +153,7 @@ TEST_F(DBTest, IteratorOrderSeekAndTombstones) {
   ASSERT_TRUE(Put("c", "vc").ok());
   ASSERT_TRUE(db_->Flush().ok());  // a, c in an SSTable
   ASSERT_TRUE(Put("b", "vb").ok());
-  ASSERT_TRUE(Delete("c").ok());   // tombstone in the memtable shadows c
+  ASSERT_TRUE(Delete("c").ok());  // tombstone in the memtable shadows c
   ASSERT_TRUE(Put("d", "vd").ok());
   EXPECT_EQ("a=va;b=vb;d=vd;", Contents());
 
@@ -211,7 +212,8 @@ TEST_F(DBTest, ManyKeysThroughFlushAndCompaction) {
 }
 
 TEST_F(DBTest, CompactAllDropsTombstonesAtTheBottom) {
-  for (int i = 0; i < 2000; i++) ASSERT_TRUE(Put(test::Key(i), std::string(100, 'x')).ok());
+  for (int i = 0; i < 2000; i++)
+    ASSERT_TRUE(Put(test::Key(i), std::string(100, 'x')).ok());
   ASSERT_TRUE(db_->CompactAll().ok());
   for (int i = 0; i < 2000; i++) ASSERT_TRUE(Delete(test::Key(i)).ok());
   ASSERT_TRUE(db_->CompactAll().ok());

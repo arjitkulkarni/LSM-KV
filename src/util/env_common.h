@@ -43,8 +43,7 @@ class LockTable {
   std::set<std::string> locked_;
 };
 
-inline Status FromErrorCode(const std::string& context,
-                            const std::error_code& ec) {
+inline Status FromErrorCode(const std::string& context, const std::error_code& ec) {
   if (!ec) return Status::OK();
   if (ec == std::errc::no_such_file_or_directory) {
     return Status::NotFound(context, ec.message());
@@ -57,8 +56,7 @@ inline bool FileExists(const std::string& fname) {
   return std::filesystem::exists(std::filesystem::u8path(fname), ec);
 }
 
-inline Status GetChildren(const std::string& dir,
-                          std::vector<std::string>* result) {
+inline Status GetChildren(const std::string& dir, std::vector<std::string>* result) {
   result->clear();
   std::error_code ec;
   std::filesystem::directory_iterator it(std::filesystem::u8path(dir), ec);
@@ -107,10 +105,9 @@ inline Status TruncateFile(const std::string& fname, uint64_t size) {
 }
 
 inline uint64_t NowNanos() {
-  return static_cast<uint64_t>(
-      std::chrono::duration_cast<std::chrono::nanoseconds>(
-          std::chrono::steady_clock::now().time_since_epoch())
-          .count());
+  return static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(
+                                   std::chrono::steady_clock::now().time_since_epoch())
+                                   .count());
 }
 
 inline void SleepForMicroseconds(int micros) {

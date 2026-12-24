@@ -3,9 +3,9 @@
 // The availability/reliability story, as executable assertions: what Open()
 // does with every kind of damage a crash or a bad disk can leave behind.
 
-#include <gtest/gtest.h>
-
 #include <cstdio>
+
+#include <gtest/gtest.h>
 
 #include "lsmkv/db.h"
 #include "test_util.h"
@@ -224,7 +224,8 @@ TEST_F(RecoveryTest, TornManifestTailIsIgnored) {
   std::string current;
   ASSERT_TRUE(ReadFileToString(Env::Default(), dir_.path() + "/CURRENT", &current).ok());
   current.pop_back();
-  test::AppendBytes(dir_.path() + "/" + current, std::string("\x01\x02\x03\x04\x40\x00", 6));
+  test::AppendBytes(dir_.path() + "/" + current,
+                    std::string("\x01\x02\x03\x04\x40\x00", 6));
   OpenOrFail();
   EXPECT_EQ(500, CountIntact(0, 500));
 }

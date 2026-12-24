@@ -40,9 +40,9 @@ class TableBuilder;
 //                   file I/O on the hot path.
 //   2. sv_mu_       shared_mutex over the published SuperVersion pointer.
 //                   Readers: shared, a few ns. Installer: exclusive.
-//   3. leaf locks   memtable shard mutexes, block-cache shard mutexes,
-//                   table-cache mutex, metrics registry. Never held while
-//                   acquiring any other lock.
+//   3. leaf locks   visible_mu_ (commit-group order), memtable shard mutexes,
+//                   block-cache shard mutexes, table-cache mutex, metrics
+//                   registry. Never held while acquiring any other lock.
 //
 // Write path (one Put):
 //   a. take mu_, enqueue, wait until at the queue head (or done by a leader)
@@ -50,10 +50,18 @@ class TableBuilder;
 //      of queued writers, assign their sequence numbers; release mu_
 //   c. leader: append ONE WAL record for the whole group (+ one fsync if
 //      any member asked for sync) -- no lock held
-//   d. leader: take mu_, publish last_sequence, mark group done, wake the
-//      next leader and the followers; release mu_
+//   d. leader: take mu_, advance last_sequence, register the group in
+//      commit_groups_, wake the next leader and the followers; release mu_
 //   e. every writer in parallel: insert its own batch into the memtable
-//      (shard mutex only), then ack
+//      (shard mutex only)
+//   f. the last inserter of a group publishes visible_sequence_; every
+//      writer waits until its own group is visible, then acks
+//
+// Two sequence numbers, on purpose: last_sequence (VersionSet) is the newest
+// one *allocated*, visible_sequence_ the newest one *readable*. Groups overlap
+// in step (e), so a later group can finish first; visible_sequence_ only moves
+// over a prefix of finished groups. Hence every entry at or below it is in
+// the memtable, and a reader never sees part of a batch.
 //
 // Invariant that makes (e) safe: a memtable is never switched while an
 // acknowledged-to-WAL writer has not finished inserting into it (the
@@ -62,8 +70,8 @@ class TableBuilder;
 // soon-deleted, log.
 //
 // Read path: take sv_mu_ shared, copy one shared_ptr<SuperVersion>
-// {mem, imm, current Version}, release; search mem -> imm -> SSTables with
-// no lock held.
+// {mem, imm, current Version}, release; *then* load visible_sequence_ (see
+// NewIterator); search mem -> imm -> SSTables with no lock held.
 // ============================================================================
 
 class DBImpl final : public DB {
@@ -74,8 +82,7 @@ class DBImpl final : public DB {
   ~DBImpl() override;
 
   Status Write(const WriteOptions& options, WriteBatch* updates) override;
-  Status Get(const ReadOptions& options, const Slice& key,
-             std::string* value) override;
+  Status Get(const ReadOptions& options, const Slice& key, std::string* value) override;
   std::unique_ptr<Iterator> NewIterator(const ReadOptions& options) override;
   bool GetProperty(const Slice& property, std::string* value) override;
   Status Flush() override;
@@ -89,6 +96,15 @@ class DBImpl final : public DB {
  private:
   friend class DB;
   struct Writer;
+
+  // One WAL record's worth of writers, between its append and the moment all
+  // of its memtable inserts are done.
+  struct CommitGroup {
+    CommitGroup(SequenceNumber seq, int64_t writers)
+        : last_sequence(seq), remaining(writers) {}
+    const SequenceNumber last_sequence;
+    std::atomic<int64_t> remaining;  // writers still inserting
+  };
   struct CompactionState;
 
   // The unit readers pin: everything a read needs, captured atomically.
@@ -109,9 +125,8 @@ class DBImpl final : public DB {
   // --- Open / recovery -------------------------------------------------------
   Status Recover(VersionEdit* edit, std::unique_lock<std::mutex>* lock);
   Status NewDB();
-  Status RecoverLogFile(uint64_t log_number, bool last_log,
-                        VersionEdit* edit, SequenceNumber* max_sequence,
-                        bool* stream_damaged,
+  Status RecoverLogFile(uint64_t log_number, bool last_log, VersionEdit* edit,
+                        SequenceNumber* max_sequence, bool* stream_damaged,
                         std::unique_lock<std::mutex>* lock);
   void SetupMetrics();
   void StartBackgroundThread();
@@ -123,6 +138,8 @@ class DBImpl final : public DB {
   void SetWriterState(Writer* w, int state);  // REQUIRES: mu_ held
   WriteBatch* BuildBatchGroup(Writer** last_writer);
   Status InsertIntoMemTable(Writer* w);
+  void PublishFinishedGroups();
+  void WaitUntilVisible(SequenceNumber seq);
   void WaitForPendingInserts(std::unique_lock<std::mutex>* lock);
   void RecordStall(const char* reason, uint64_t start_micros);
 
@@ -137,8 +154,7 @@ class DBImpl final : public DB {
   void BackgroundCompaction(std::unique_lock<std::mutex>* lock);
   Status WriteLevel0Table(MemTable* mem, VersionEdit* edit,
                           std::unique_lock<std::mutex>* lock);
-  Status DoCompactionWork(CompactionState* compact,
-                          std::unique_lock<std::mutex>* lock);
+  Status DoCompactionWork(CompactionState* compact, std::unique_lock<std::mutex>* lock);
   Status OpenCompactionOutputFile(CompactionState* compact,
                                   std::unique_lock<std::mutex>* lock);
   Status FinishCompactionOutputFile(CompactionState* compact);
@@ -191,6 +207,15 @@ class DBImpl final : public DB {
   // yet finished (see the invariant above).
   std::atomic<int64_t> pending_inserts_{0};
   std::atomic<bool> switch_waiting_{false};
+
+  // Newest sequence number readers may use. Stored under visible_mu_, loaded
+  // without it. Every Get loads it, so it gets a cache line to itself, away
+  // from the counters and mutex that writers keep modifying.
+  alignas(64) std::atomic<SequenceNumber> visible_sequence_{0};
+  alignas(64) std::mutex visible_mu_;
+  std::condition_variable visible_cv_;
+  std::deque<CommitGroup> commit_groups_;  // guarded by visible_mu_; commit order
+  int visible_waiters_ = 0;                // guarded by visible_mu_
 
   // --- Published read state ----------------------------------------------------
   mutable std::shared_mutex sv_mu_;

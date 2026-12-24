@@ -24,9 +24,8 @@ namespace lsmkv {
 // file handle) alive after the table cache has evicted it.
 class Table : public std::enable_shared_from_this<Table> {
  public:
-  static Status Open(const TableOptions& options,
-                     std::unique_ptr<RandomAccessFile> file, uint64_t file_size,
-                     std::shared_ptr<Table>* table);
+  static Status Open(const TableOptions& options, std::unique_ptr<RandomAccessFile> file,
+                     uint64_t file_size, std::shared_ptr<Table>* table);
 
   Table(const Table&) = delete;
   Table& operator=(const Table&) = delete;
@@ -40,8 +39,7 @@ class Table : public std::enable_shared_from_this<Table> {
   // the filter rules the key out or no such entry exists.
   Status InternalGet(
       const ReadOptions& options, const Slice& key,
-      const std::function<void(const Slice&, const Slice&)>& handle_result)
-      const;
+      const std::function<void(const Slice&, const Slice&)>& handle_result) const;
 
   // True if the Bloom filter (if any) admits the key. Exposed so the Bloom
   // sweep benchmark can measure the raw false-positive rate.
@@ -62,8 +60,7 @@ class Table : public std::enable_shared_from_this<Table> {
   // Returns the data block named by an index entry value, from the cache
   // when possible.
   std::shared_ptr<const Block> ReadDataBlock(const ReadOptions& options,
-                                             const Slice& index_value,
-                                             Status* s) const;
+                                             const Slice& index_value, Status* s) const;
 
   TableOptions options_;
   std::unique_ptr<RandomAccessFile> file_;

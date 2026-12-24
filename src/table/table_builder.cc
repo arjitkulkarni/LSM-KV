@@ -99,15 +99,14 @@ Status TableBuilder::Finish() {
     keys.reserve(filter_key_starts_.size());
     for (size_t i = 0; i < filter_key_starts_.size(); i++) {
       const size_t start = filter_key_starts_[i];
-      const size_t end = (i + 1 < filter_key_starts_.size())
-                             ? filter_key_starts_[i + 1]
-                             : filter_keys_.size();
+      const size_t end = (i + 1 < filter_key_starts_.size()) ? filter_key_starts_[i + 1]
+                                                             : filter_keys_.size();
       keys.emplace_back(filter_keys_.data() + start, end - start);
     }
     std::string block;
     PutLengthPrefixedSlice(&block, options_.filter_policy->Name());
-    options_.filter_policy->CreateFilter(keys.data(),
-                                         static_cast<int>(keys.size()), &block);
+    options_.filter_policy->CreateFilter(keys.data(), static_cast<int>(keys.size()),
+                                         &block);
     WriteRawBlock(block, &filter_block_handle);
   }
 

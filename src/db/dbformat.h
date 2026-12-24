@@ -54,9 +54,7 @@ struct ParsedInternalKey {
   std::string DebugString() const;
 };
 
-inline uint64_t PackSequenceAndType(uint64_t seq, ValueType t) {
-  return (seq << 8) | t;
-}
+inline uint64_t PackSequenceAndType(uint64_t seq, ValueType t) { return (seq << 8) | t; }
 
 inline size_t InternalKeyEncodingLength(const ParsedInternalKey& key) {
   return key.user_key.size() + 8;
@@ -87,8 +85,7 @@ class InternalKeyComparator final : public Comparator {
   InternalKeyComparator& operator=(const InternalKeyComparator&) = delete;
   const char* Name() const override;
   int Compare(const Slice& a, const Slice& b) const override;
-  void FindShortestSeparator(std::string* start,
-                             const Slice& limit) const override;
+  void FindShortestSeparator(std::string* start, const Slice& limit) const override;
   void FindShortSuccessor(std::string* key) const override;
 
   const Comparator* user_comparator() const { return user_comparator_; }
@@ -138,8 +135,8 @@ class InternalKey {
   std::string rep_;
 };
 
-inline int CompareInternalKeys(const InternalKeyComparator& icmp,
-                               const InternalKey& a, const InternalKey& b) {
+inline int CompareInternalKeys(const InternalKeyComparator& icmp, const InternalKey& a,
+                               const InternalKey& b) {
   return icmp.Compare(a.Encode(), b.Encode());
 }
 
@@ -154,9 +151,7 @@ class LookupKey {
   LookupKey& operator=(const LookupKey&) = delete;
   ~LookupKey();
 
-  Slice memtable_key() const {
-    return Slice(start_, static_cast<size_t>(end_ - start_));
-  }
+  Slice memtable_key() const { return Slice(start_, static_cast<size_t>(end_ - start_)); }
   Slice internal_key() const {
     return Slice(kstart_, static_cast<size_t>(end_ - kstart_));
   }

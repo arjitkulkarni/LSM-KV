@@ -53,8 +53,7 @@ uint64_t HdrHistogram::Percentile(double p) const {
   if (count_ == 0) return 0;
   p = std::clamp(p, 0.0, 100.0);
   // Rank of the requested percentile, 1-based, rounded up (nearest-rank).
-  auto rank = static_cast<uint64_t>(
-      std::ceil(p / 100.0 * static_cast<double>(count_)));
+  auto rank = static_cast<uint64_t>(std::ceil(p / 100.0 * static_cast<double>(count_)));
   rank = std::clamp<uint64_t>(rank, 1, count_);
   uint64_t cumulative = 0;
   for (int i = 0; i < kNumBuckets; i++) {
@@ -76,8 +75,7 @@ std::vector<std::pair<uint64_t, double>> HdrHistogram::Cdf() const {
     if (c == 0) continue;
     cumulative += c;
     out.emplace_back(std::min(BucketUpperBound(i), max_),
-                     static_cast<double>(cumulative) /
-                         static_cast<double>(count_));
+                     static_cast<double>(cumulative) / static_cast<double>(count_));
   }
   return out;
 }

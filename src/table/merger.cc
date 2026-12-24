@@ -100,8 +100,7 @@ class MergingIterator final : public Iterator {
 }  // namespace
 
 std::unique_ptr<Iterator> NewMergingIterator(
-    const Comparator* comparator,
-    std::vector<std::unique_ptr<Iterator>> children) {
+    const Comparator* comparator, std::vector<std::unique_ptr<Iterator>> children) {
   if (children.empty()) return NewEmptyIterator();
   if (children.size() == 1) return std::move(children[0]);
   return std::make_unique<MergingIterator>(comparator, std::move(children));
