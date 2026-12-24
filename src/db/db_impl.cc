@@ -61,6 +61,10 @@ struct DBImpl::Writer {
   // mu_. Raw pointer is safe: the memtable cannot be switched (let alone
   // freed) until pending_inserts_ drains, which includes this writer.
   MemTable* mem = nullptr;
+  // Set with `status`. `group` is only valid until this writer's insert is
+  // counted: whoever publishes the group then frees it.
+  CommitGroup* group = nullptr;
+  SequenceNumber group_last_sequence = 0;
   std::condition_variable cv;
 };
 
@@ -472,6 +476,8 @@ Status DBImpl::Recover(VersionEdit* edit, std::unique_lock<std::mutex>* lock) {
   if (versions_->LastSequence() < max_sequence) {
     versions_->SetLastSequence(max_sequence);
   }
+  // Single-threaded here: everything recovered is readable.
+  visible_sequence_.store(versions_->LastSequence(), std::memory_order_release);
   return Status::OK();
 }
 
@@ -651,6 +657,8 @@ Status DBImpl::Write(const WriteOptions& options, WriteBatch* updates) {
   Status status = MakeRoomForWrite(&lock, updates == nullptr);
   Writer* last_writer = &w;
   int64_t group_size = 0;
+  CommitGroup* commit_group = nullptr;
+  SequenceNumber group_last_sequence = 0;
   if (status.ok() && updates != nullptr) {
     WriteBatch* group = BuildBatchGroup(&last_writer);
 
@@ -692,7 +700,11 @@ Status DBImpl::Write(const WriteOptions& options, WriteBatch* updates) {
     lock.lock();
 
     if (status.ok()) {
+      // Allocated, but not readable yet: the inserts have not happened.
       versions_->SetLastSequence(last_sequence);
+      group_last_sequence = last_sequence;
+      std::lock_guard<std::mutex> l(visible_mu_);
+      commit_group = &commit_groups_.emplace_back(last_sequence, group_size);
     } else {
       // We cannot know how much of the record reached the disk, and after
       // a failed fsync the kernel may have dropped the dirty pages. The
@@ -711,6 +723,8 @@ Status DBImpl::Write(const WriteOptions& options, WriteBatch* updates) {
     writers_.pop_front();
     if (ready != &w) {
       ready->status = status;
+      ready->group = commit_group;
+      ready->group_last_sequence = group_last_sequence;
       SetWriterState(ready, Writer::kDone);
     }
     if (ready == last_writer) break;
@@ -720,6 +734,8 @@ Status DBImpl::Write(const WriteOptions& options, WriteBatch* updates) {
   lock.unlock();
 
   w.status = status;
+  w.group = commit_group;
+  w.group_last_sequence = group_last_sequence;
   Status s = InsertIntoMemTable(&w);
   if (timed) m_.write_latency->Record(env_->NowNanos() - start);
   return s;
@@ -740,34 +756,70 @@ void DBImpl::SetWriterState(Writer* w, int state) {
   if (blocked) w->cv.notify_one();
 }
 
+namespace {
+
+// Waits for `ready` without sleeping, for a bounded time. Returns whether it
+// became true. Both waits on the write path are normally a few microseconds
+// long, while putting a thread to sleep and waking it again costs tens of
+// microseconds.
+template <typename Predicate>
+bool SpinThenYield(Env* env, const Predicate& ready) {
+  // ~200 pause instructions is on the order of 1-5 us.
+  for (int i = 0; i < 200; i++) {
+    if (ready()) return true;
+    CpuRelax();
+  }
+  // Then yield the core but stay runnable, for up to 100 us. Keeps the
+  // engine polite when there are more writers than cores.
+  const uint64_t deadline = env->NowNanos() + 100000;
+  while (env->NowNanos() < deadline) {
+    if (ready()) return true;
+    std::this_thread::yield();
+  }
+  return ready();
+}
+
+}  // namespace
+
 void DBImpl::AwaitCommitOrLeadership(Writer* w) {
   auto settled = [w] {
     return w->state.load(std::memory_order_acquire) != Writer::kWaiting;
   };
   if (settled()) return;
-
-  if (options_.adaptive_write_wait) {
-    // Phase 1: spin. A commit group is one WAL append -- a few
-    // microseconds -- while putting a thread to sleep and waking it again
-    // costs tens of microseconds and sits on the critical path of the next
-    // leader. ~200 pause instructions is on the order of 1-5 us.
-    for (int i = 0; i < 200; i++) {
-      if (settled()) return;
-      CpuRelax();
-    }
-    // Phase 2: yield the core but stay runnable, for up to 100 us. Keeps
-    // the engine polite when there are more writers than cores.
-    const uint64_t deadline = env_->NowNanos() + 100000;
-    while (env_->NowNanos() < deadline) {
-      if (settled()) return;
-      std::this_thread::yield();
-    }
-  }
-  // Phase 3 (and the baseline behaviour): block on this writer's condvar.
+  if (options_.adaptive_write_wait && SpinThenYield(env_, settled)) return;
+  // The baseline behaviour: block on this writer's condvar.
   std::unique_lock<std::mutex> lock(mu_);
   w->blocked = true;
   while (!settled()) w->cv.wait(lock);
   w->blocked = false;
+}
+
+void DBImpl::PublishFinishedGroups() {
+  std::lock_guard<std::mutex> l(visible_mu_);
+  bool advanced = false;
+  // Only a finished *prefix* may be published. If an older group is still
+  // inserting, its last writer will publish ours together with its own.
+  while (!commit_groups_.empty() &&
+         commit_groups_.front().remaining.load(std::memory_order_acquire) == 0) {
+    visible_sequence_.store(commit_groups_.front().last_sequence,
+                            std::memory_order_release);
+    commit_groups_.pop_front();
+    advanced = true;
+  }
+  if (advanced && visible_waiters_ > 0) visible_cv_.notify_all();
+}
+
+void DBImpl::WaitUntilVisible(SequenceNumber seq) {
+  const auto visible = [this, seq] {
+    return visible_sequence_.load(std::memory_order_acquire) >= seq;
+  };
+  // Not tied to adaptive_write_wait: that option isolates the cost of the
+  // commit-queue hand-off, and must not change anything else.
+  if (visible() || SpinThenYield(env_, visible)) return;
+  std::unique_lock<std::mutex> lock(visible_mu_);
+  visible_waiters_++;
+  visible_cv_.wait(lock, visible);
+  visible_waiters_--;
 }
 
 Status DBImpl::InsertIntoMemTable(Writer* w) {
@@ -779,6 +831,13 @@ Status DBImpl::InsertIntoMemTable(Writer* w) {
   m_.user_bytes->Inc(st.payload_bytes);
   user_bytes_written_.fetch_add(st.payload_bytes, std::memory_order_relaxed);
 
+  // Publish before dropping our claim on the memtable, so that when
+  // pending_inserts_ reaches zero everything in the memtable is visible. The
+  // group may be freed as soon as `remaining` is decremented.
+  if (w->group->remaining.fetch_sub(1, std::memory_order_acq_rel) == 1) {
+    PublishFinishedGroups();
+  }
+
   // Drop our claim on the memtable. seq_cst pairs with WaitForPendingInserts:
   // either we observe switch_waiting_ == true and wake the switcher, or the
   // switcher observes our decrement. (Dekker-style; both sides seq_cst.)
@@ -787,6 +846,8 @@ Status DBImpl::InsertIntoMemTable(Writer* w) {
     std::lock_guard<std::mutex> l(mu_);
     inserts_cv_.notify_all();
   }
+  // Ack only once our own write is readable (read-your-writes).
+  WaitUntilVisible(w->group_last_sequence);
   return s;
 }
 
@@ -934,7 +995,8 @@ Status DBImpl::Get(const ReadOptions& options, const Slice& key, std::string* va
   // One shared-lock acquisition to pin {mem, imm, version}; everything
   // after this runs without any DB-level lock.
   const std::shared_ptr<const SuperVersion> sv = GetSuperVersion();
-  const LookupKey lkey(key, kMaxSequenceNumber);
+  // After pinning, never before: see NewIterator.
+  const LookupKey lkey(key, visible_sequence_.load(std::memory_order_acquire));
   Status s;
   if (sv->mem->Get(lkey, value, &s)) {
     // Found in the active memtable (value or tombstone).
@@ -951,11 +1013,14 @@ Status DBImpl::Get(const ReadOptions& options, const Slice& key, std::string* va
 }
 
 std::unique_ptr<Iterator> DBImpl::NewIterator(const ReadOptions& options) {
-  // Read the sequence *before* pinning the SuperVersion: every write with a
-  // sequence <= snapshot was committed before this point, so it lives in
-  // the pinned memtables or SSTables.
-  const SequenceNumber snapshot = versions_->LastSequence();
+  // Pin first, then read the sequence. The other order has a hole: between
+  // the two steps a key could be overwritten and flushed, which drops the
+  // older version we may see and leaves only a newer one we may not. This way
+  // round, everything already in the pinned immutable memtable and SSTables is
+  // at or below `snapshot` (a memtable is sealed only after all of its entries
+  // are visible), and the active memtable keeps every version.
   std::shared_ptr<const SuperVersion> sv = GetSuperVersion();
+  const SequenceNumber snapshot = visible_sequence_.load(std::memory_order_acquire);
 
   std::vector<std::unique_ptr<Iterator>> children;
   children.push_back(sv->mem->NewIterator());  // newest source first
