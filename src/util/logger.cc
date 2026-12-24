@@ -84,7 +84,7 @@ std::string Timestamp() {
 #else
   gmtime_r(&t, &tm);
 #endif
-  char buf[40];
+  char buf[96];  // room for the widest int in every field, not just real dates
   std::snprintf(buf, sizeof(buf), "%04d-%02d-%02dT%02d:%02d:%02d.%06ldZ",
                 tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday, tm.tm_hour,
                 tm.tm_min, tm.tm_sec, static_cast<long>(micros));
