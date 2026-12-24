@@ -6,7 +6,7 @@ run, including the exact command line) is in [`results/`](results/). To
 regenerate all of it from scratch:
 
 ```bash
-bench/run_all.sh            # full methodology, ~2.5 h on a laptop
+bench/run_all.sh            # full methodology, ~90 min on a laptop
 QUICK=1 bench/run_all.sh    # 10-minute smoke version
 ```
 
@@ -17,10 +17,10 @@ This is the part that has to survive questioning.
 | Rule | Why |
 |---|---|
 | **Fresh load per repetition**, then `WaitForCompactions()` | Every rep starts from the same settled LSM shape instead of inheriting the previous rep's compaction debt. |
-| **10 s warmup, then 60 s fixed-duration steady state** | Warmup fills the block cache and lets compaction reach equilibrium. Fixed *duration*, not fixed op count, so a slow configuration cannot finish early and look fast. |
+| **5 s warmup, then 20 s fixed-duration steady state** | Warmup fills the block cache and lets compaction reach equilibrium. Fixed *duration*, not fixed op count, so a slow configuration cannot finish early and look fast. |
 | **Per-thread HDR-style histograms** (7 sub-bucket bits: ≤ 0.78% error, reported value is the bucket's upper edge) | p50/p99/p99.9 without storing samples, and without cross-thread contention in the load generator itself. |
 | **Open-loop mode** (`--rate`) alongside closed loop | Avoids *coordinated omission*: latency is measured from when a request was *scheduled*, not when the generator got around to sending it. See [the open-loop section](#coordinated-omission-closed-vs-open-loop). |
-| **3 repetitions, median of each metric** | One outlier rep (a background compaction landing in the window) cannot move the headline. |
+| **5 repetitions, median of each metric** | One outlier rep (a background compaction landing in the window) cannot move the headline. On this laptop reps differ from each other far more than seconds within a rep do, so more short reps beat fewer long ones. |
 | **Every comparison is interleaved** (`bench/ab.py`) | Before/after, 1 vs 8 shards and LSM-KV vs LevelDB run one rep at a time in alternating order (A B, B A, A B), so slow drift in the machine hits both sides equally. See [measurement lessons](#measurement-lessons). |
 | **Environment logged with every result** | CPU model, core count, OS build, compiler, flags, UTC time and the literal command line are embedded in each JSON file. |
 | **CPU governor / page cache** | On Linux, `run_all.sh` pins the governor to `performance` and drops the page cache when it has `sudo`. The results below come from a Windows laptop, where neither applies: the power plan was *Balanced*, and all runs are warm-cache (a fresh DB is written, then read back while its files are still cached). |
@@ -52,7 +52,7 @@ _run `bench/run_all.sh`_
 The *Reps min–max* column is there on purpose. This is a laptop on a
 Balanced power plan with turbo boost and thermal limits, so individual
 repetitions of the same configuration vary noticeably. That is why the
-headline is the median of three and not the best run.
+headline is the median of five and not the best run.
 
 Reads are served from the memtable, the block cache or one positional read
 per SSTable touched; updates cost one WAL append (amortized over the commit

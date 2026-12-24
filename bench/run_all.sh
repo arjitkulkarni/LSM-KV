@@ -2,12 +2,14 @@
 # Regenerates every number in BENCHMARKS.md, results/summary.json and the
 # website's data file from scratch. Nothing in the write-up is typed by hand.
 #
-#   bench/run_all.sh              # full methodology (~2.5 h on a laptop)
+#   bench/run_all.sh              # full methodology (~90 min on a laptop)
 #   QUICK=1 bench/run_all.sh      # smoke run: short durations, 1 rep (~10 min)
 #   SKIP_LEVELDB=1 bench/run_all.sh
 #
 # Methodology (full mode): fresh load per rep, WaitForCompactions() before the
-# measured phase, 10 s warmup, 60 s steady state, 3 reps, median reported.
+# measured phase, 5 s warmup, 20 s steady state, 5 reps, median reported. More,
+# shorter reps rather than fewer, longer ones: on a laptop the variation between
+# reps (thermals, background work) is much larger than the variation within one.
 # On Linux the script also pins the CPU governor to `performance` and drops
 # the page cache between runs when it has sudo; elsewhere it records that it
 # could not.
@@ -26,7 +28,7 @@ case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) EXE=".exe" ;; esac
 if [ "$QUICK" = "1" ]; then
   WARMUP=2; DURATION=8; REPS=1; RECORDS=300000; CRASH_ITERS=25
 else
-  WARMUP=10; DURATION=60; REPS=3; RECORDS=1000000; CRASH_ITERS=200
+  WARMUP=5; DURATION=20; REPS=5; RECORDS=1000000; CRASH_ITERS=200
 fi
 THREADS=8
 
@@ -143,9 +145,7 @@ log "stall: regression (64 KiB memtable)"
 
 # ---- 7. Crash matrix --------------------------------------------------------------
 log "crash matrix ($CRASH_ITERS iterations)"
-python3 tools/crash_matrix.py --build "$BUILD" --iterations $CRASH_ITERS \
-        --out "$OUT/crash_matrix.json" 2>/dev/null || \
-python tools/crash_matrix.py --build "$BUILD" --iterations $CRASH_ITERS --out "$OUT/crash_matrix.json"
+"$PY" tools/crash_matrix.py --build "$BUILD" --iterations $CRASH_ITERS --out "$OUT/crash_matrix.json"
 
 # ---- 8. Credibility anchor: identical harness against LevelDB 1.23 ---------------
 if [ "${SKIP_LEVELDB:-0}" != "1" ]; then
@@ -156,5 +156,6 @@ fi
 
 # ---- 9. Tables, summary, website data -----------------------------------------------
 log "report"
-python3 bench/report.py --results "$OUT" 2>/dev/null || python bench/report.py --results "$OUT"
+"$PY" bench/report.py --results "$OUT"
+"$PY" site/build.py
 echo "done: $OUT/summary.json, BENCHMARKS.md tables, site/data/results.js"
