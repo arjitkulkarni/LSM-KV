@@ -1,5 +1,10 @@
 # LSM-KV
 
+[![ci](https://github.com/arjitkulkarni/LSM-KV/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/arjitkulkarni/LSM-KV/actions/workflows/ci.yml)
+[![nightly crash matrix](https://github.com/arjitkulkarni/LSM-KV/actions/workflows/nightly.yml/badge.svg)](https://github.com/arjitkulkarni/LSM-KV/actions/workflows/nightly.yml)
+![C++17](https://img.shields.io/badge/C%2B%2B-17-blue)
+[![MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+
 **A crash-tested, observable LSM-tree key-value storage engine in C++17.**
 
 Write-ahead log with CRC32C and torn-write detection · lock-free-read
@@ -44,9 +49,30 @@ _run `bench/run_all.sh`_
   <img src="results/plots/bloom-sweep.svg" alt="SSTable block reads per negative lookup by Bloom bits per key" width="49%">
 </p>
 
-The project site ([`site/index.html`](site/index.html)) turns the same
+The [project site](https://arjitkulkarni.github.io/LSM-KV/) turns the same
 results into an interactive tour: real `lsmkv-dump` output, step-through
 flows of the write, read and crash paths, and every chart.
+
+## Relationship to LevelDB
+
+LSM-KV started from LevelDB's design, and parts of the code are derived from
+it: the log, block and version-edit formats, varint coding, the arena,
+skiplist and write batch, the iterator interfaces, and the shape of the write
+path and of leveled compaction. LevelDB's license is reproduced in
+[`THIRD_PARTY_NOTICES`](THIRD_PARTY_NOTICES).
+
+What this project changes or adds:
+
+* **Write path**: hash-sharded memtable, parallel memtable inserts after group
+  commit, an adaptive spin → yield → block hand-off, and ordered publication
+  of commit groups so readers never see part of a batch.
+* **Read path and lifetime**: `shared_ptr` SuperVersions behind a
+  `shared_mutex` instead of manual reference counts under the DB mutex.
+* **Recovery**: tells a torn tail from mid-log corruption, with three explicit
+  recovery modes; a failed fsync stops writes.
+* **Observability**: Prometheus metrics, JSON event log, Grafana dashboard.
+* **Verification**: SIGKILL crash matrix, fault-injecting `Env`, differential
+  tests, and a YCSB harness with open-loop load that can also drive LevelDB.
 
 ## Architecture
 
@@ -82,8 +108,7 @@ flows of the write, read and crash paths, and every chart.
 
 ### The object-oriented design
 
-The public contract lives in [`include/lsmkv/`](include/lsmkv/) and was
-written before any implementation:
+The public contract lives in [`include/lsmkv/`](include/lsmkv/):
 
 | Type | Role | Pattern |
 |---|---|---|
@@ -105,14 +130,23 @@ written before any implementation:
    numbers in queue order, releases the mutex.
 3. **Leader, no lock held**: appends one WAL record for the whole group,
    plus one `fsync` if any member asked for `sync`.
-4. **Leader**: re-takes the mutex, publishes the last sequence, marks
+4. **Leader**: re-takes the mutex, registers the group in commit order, marks
    followers done, hands leadership to the next queued writer.
 5. **Every writer in parallel**: inserts its own batch into the memtable,
-   taking only the owning shard's mutex, then returns (the ack).
+   taking only the owning shard's mutex.
+6. **Last inserter of the group**: advances `visible_sequence_`, the newest
+   sequence number readers may use. Groups overlap in step 5, so it only moves
+   over a prefix of finished groups. Each writer returns (the ack) once its own
+   group is visible.
+
+Step 6 is what makes a `WriteBatch` atomic to iterators. An earlier version
+published the sequence in step 4, before the inserts had run, so an iterator
+opened in that window could see half a batch.
+`DBConcurrencyTest.IteratorsNeverSeePartOfABatch` reproduces it.
 
 Locks, in acquisition order: **DB mutex → SuperVersion `shared_mutex` → leaf
-locks** (memtable shard, cache shard, table cache, metrics registry; never
-held while taking another lock). The invariant that makes step 5 safe: a
+locks** (commit-group order, memtable shard, cache shard, table cache, metrics
+registry; never held while taking another lock). The invariant that makes step 5 safe: a
 memtable is never switched while a writer whose record is already in the
 WAL has not finished inserting into it. The switch waits for
 `pending_inserts_ == 0`, and a Dekker-style `seq_cst` handshake guarantees
@@ -122,8 +156,9 @@ the last inserter wakes it.
 
 `Get` takes the `shared_mutex` in shared mode just long enough to copy one
 `shared_ptr<SuperVersion>` holding the active memtable, the immutable
-memtable and the current `Version`. Everything after that runs without DB
-locks: active memtable → immutable memtable → L0 files newest-first → one
+memtable and the current `Version`, and then loads `visible_sequence_`. (In
+the opposite order, a flush in between could drop the only version of a key
+the reader is allowed to see.) Everything after that runs without DB locks: active memtable → immutable memtable → L0 files newest-first → one
 binary-searched file per deeper level. Per SSTable: Bloom filter → binary
 search of the pinned index block → one positional read of a 4 KiB block
 (or a cache hit) → binary search over restart points → a scan of at most 16
@@ -215,13 +250,13 @@ deleted only once no live `Version` references it.
 
 ## Testing
 
-* **124 GoogleTest cases**, including:
+* **128 GoogleTest cases**, including:
   * a **1,000,000-operation differential test** of the memtable against
     `std::map` (Put/Get/Delete/Scan), with 1 and 8 shards;
   * an end-to-end DB differential test with reopens, flushes and full
     compactions interleaved;
   * concurrency tests with writers, readers and scanners racing flushes and
-    compactions;
+    compactions, including batch atomicity and read-your-writes for iterators;
   * **recovery tests** for every damage type: truncated record, torn
     fragmented record, zero-filled tail, garbage tail, corruption followed by
     valid data (refused), point-in-time and absolute-consistency modes, a
@@ -283,7 +318,6 @@ bench/           YCSB harness, micro-benchmarks, Bloom sweep, LevelDB adapter,
 tests/           GoogleTest suite
 observability/   Prometheus + Grafana (dashboard JSON, docker compose)
 site/            the project website (static; reads site/data/results.js)
-docs/            interview notes
 ```
 
 ## Limitations
@@ -308,4 +342,5 @@ Deliberate, and documented rather than hidden:
 
 ## License
 
-MIT
+MIT, with parts derived from LevelDB under its BSD license: see
+[`THIRD_PARTY_NOTICES`](THIRD_PARTY_NOTICES).
