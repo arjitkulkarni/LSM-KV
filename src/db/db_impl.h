@@ -209,9 +209,10 @@ class DBImpl final : public DB {
   std::atomic<bool> switch_waiting_{false};
 
   // Newest sequence number readers may use. Stored under visible_mu_, loaded
-  // without it.
-  std::atomic<SequenceNumber> visible_sequence_{0};
-  std::mutex visible_mu_;
+  // without it. Every Get loads it, so it gets a cache line to itself, away
+  // from the counters and mutex that writers keep modifying.
+  alignas(64) std::atomic<SequenceNumber> visible_sequence_{0};
+  alignas(64) std::mutex visible_mu_;
   std::condition_variable visible_cv_;
   std::deque<CommitGroup> commit_groups_;  // guarded by visible_mu_; commit order
   int visible_waiters_ = 0;                // guarded by visible_mu_
