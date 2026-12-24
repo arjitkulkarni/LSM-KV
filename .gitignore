@@ -9,6 +9,9 @@ bloom-sweep-db/
 micro-bench-tmp/
 *.dbtmp
 
+# Personal notes, never published
+private/
+
 # Editors / OS
 .vscode/
 .idea/
